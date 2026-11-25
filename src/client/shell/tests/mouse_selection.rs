@@ -6,15 +6,15 @@ fn selection_repaint_cadence_keeps_one_deadline_and_flushes_when_input_stops() {
     let now = std::time::Instant::now();
     let ms = std::time::Duration::from_millis;
     state.last_composed_at = Some(now);
-    for elapsed in [1, 4, 8, 12, 15] {
+    for elapsed in [1, 3, 5, 7] {
         assert!(!state.request_selection_drag_repaint(now + ms(elapsed)));
-        assert_eq!(state.selection_repaint_deadline, Some(now + ms(16)));
+        assert_eq!(state.selection_repaint_deadline, Some(now + ms(8)));
     }
-    assert_eq!(state.timer_delay(now + ms(8)), ms(8));
-    assert!(!state.tick_selection_autoscroll(now + ms(15)).repaint);
-    assert!(state.tick_selection_autoscroll(now + ms(16)).repaint);
+    assert_eq!(state.timer_delay(now + ms(4)), ms(4));
+    assert!(!state.tick_selection_autoscroll(now + ms(7)).repaint);
+    assert!(state.tick_selection_autoscroll(now + ms(8)).repaint);
     assert!(state.selection_repaint_deadline.is_none());
-    assert!(!state.tick_selection_autoscroll(now + ms(17)).repaint);
+    assert!(!state.tick_selection_autoscroll(now + ms(9)).repaint);
 }
 
 #[test]

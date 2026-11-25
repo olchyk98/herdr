@@ -2,7 +2,7 @@ use super::*;
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 
 const SELECTION_AUTOSCROLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(30);
-const SELECTION_REPAINT_INTERVAL: std::time::Duration = std::time::Duration::from_millis(16);
+const SELECTION_REPAINT_INTERVAL: std::time::Duration = std::time::Duration::from_millis(8);
 
 impl ClientShellState {
     fn set_sidebar_width_from_column(&mut self, column: u16, outcome: &mut ClientShellInput) {
@@ -1127,7 +1127,7 @@ impl ClientShellState {
                     let now = std::time::Instant::now();
                     let should_send = *last_sent_offset != Some(offset)
                         && last_sent_at.is_none_or(|last| {
-                            now.duration_since(last) >= std::time::Duration::from_millis(33)
+                            now.duration_since(last) >= std::time::Duration::from_millis(8)
                         });
                     if should_send {
                         if let Some(ClientChromeDrag::PaneScrollbar {
@@ -1164,7 +1164,7 @@ impl ClientShellState {
                     let ratio = Self::pane_split_ratio(&hit, grab_offset, point);
                     let now = std::time::Instant::now();
                     let should_send = last_sent_at.is_none_or(|last| {
-                        now.duration_since(last) >= std::time::Duration::from_millis(33)
+                        now.duration_since(last) >= std::time::Duration::from_millis(8)
                     });
                     if let Some(ClientChromeDrag::PaneSplit {
                         last_sent_ratio,
