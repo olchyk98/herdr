@@ -772,6 +772,12 @@ impl App {
     }
 
     pub(super) fn handle_pane_swap(&mut self, id: String, params: PaneSwapParams) -> String {
+        if params.mark_toggle {
+            return self.handle_pane_mark_toggle(id, params);
+        }
+        if params.marked {
+            return self.handle_marked_pane_swap(id, params);
+        }
         let directional = params.direction.is_some();
         let explicit = params.source_pane_id.is_some() || params.target_pane_id.is_some();
         if directional == explicit {
@@ -2180,6 +2186,186 @@ impl App {
         }
     }
 
+    fn request_mark_render(&mut self) {
+        self.render_dirty.request_generic();
+        self.render_notify.notify_one();
+    }
+
+    fn handle_pane_mark_toggle(&mut self, id: String, params: PaneSwapParams) -> String {
+        let Some((ws_idx, pane_id)) = params
+            .source_pane_id
+            .as_deref()
+            .and_then(|raw| self.parse_pane_id(raw))
+        else {
+            return encode_error(id, "pane_not_found", "pane not found");
+        };
+        let Some(terminal_id) = self.state.workspaces[ws_idx].terminal_id(pane_id).cloned() else {
+            return encode_error(id, "pane_not_found", "pane not found");
+        };
+        if self.state.marked_terminal.as_ref() == Some(&terminal_id) {
+            self.state.marked_terminal = None;
+        } else {
+            self.state.marked_terminal = Some(terminal_id);
+        }
+        self.request_mark_render();
+        encode_success(id, ResponseResult::Ok {})
+    }
+
+    fn locate_terminal(
+        &self,
+        terminal_id: &crate::terminal::TerminalId,
+    ) -> Option<(usize, usize, PaneId)> {
+        self.state
+            .workspaces
+            .iter()
+            .enumerate()
+            .find_map(|(ws_idx, ws)| {
+                ws.tabs.iter().enumerate().find_map(|(tab_idx, tab)| {
+                    tab.panes
+                        .iter()
+                        .find(|(_, pane)| &pane.attached_terminal_id == terminal_id)
+                        .map(|(pane_id, _)| (ws_idx, tab_idx, *pane_id))
+                })
+            })
+    }
+
+    fn handle_marked_pane_swap(&mut self, id: String, params: PaneSwapParams) -> String {
+        let source = params
+            .source_pane_id
+            .as_deref()
+            .and_then(|raw| self.parse_pane_id(raw))
+            .and_then(|(ws_idx, pane_id)| {
+                let tab_idx = self.state.workspaces[ws_idx].find_tab_index_for_pane(pane_id)?;
+                Some((ws_idx, tab_idx, pane_id))
+            });
+        let target = self
+            .state
+            .marked_terminal
+            .clone()
+            .and_then(|terminal_id| self.locate_terminal(&terminal_id));
+        if target.is_none() && self.state.marked_terminal.take().is_some() {
+            self.request_mark_render();
+        }
+        let (Some(source), Some(target)) = (source, target) else {
+            return encode_error(id, "pane_not_found", "no marked pane");
+        };
+        let (source_ws, source_tab, source_pane) = source;
+        let changed = source_pane != target.2 && self.swap_panes_anywhere(source, target);
+        let Some(layout) = self.pane_layout_snapshot(source_ws, source_tab) else {
+            return encode_error(id, "pane_layout_unavailable", "pane layout unavailable");
+        };
+        if changed {
+            self.request_mark_render();
+            if let Some((target_ws, target_tab)) = self.locate_pane(source_pane) {
+                if let Some(other) = self.pane_layout_snapshot(target_ws, target_tab) {
+                    if other.tab_id != layout.tab_id {
+                        self.emit_layout_updated_snapshot(other);
+                    }
+                }
+            }
+            self.emit_layout_updated_snapshot(layout.clone());
+        }
+        let focused_pane_id = layout.focused_pane_id.clone();
+        encode_success(
+            id,
+            ResponseResult::PaneSwap {
+                swap: PaneSwapResult {
+                    changed,
+                    reason: (!changed).then_some(PaneSwapReason::SamePane),
+                    source_pane_id: params.source_pane_id.unwrap_or_default(),
+                    target_pane_id: self.public_pane_id(target.0, target.2),
+                    focused_pane_id,
+                    layout,
+                },
+            },
+        )
+    }
+
+    fn locate_pane(&self, pane_id: PaneId) -> Option<(usize, usize)> {
+        self.state
+            .workspaces
+            .iter()
+            .enumerate()
+            .find_map(|(ws_idx, ws)| Some((ws_idx, ws.find_tab_index_for_pane(pane_id)?)))
+    }
+
+    fn swap_panes_anywhere(
+        &mut self,
+        (source_ws, source_tab, source_pane): (usize, usize, PaneId),
+        (target_ws, target_tab, target_pane): (usize, usize, PaneId),
+    ) -> bool {
+        let previous_focus = self.state.current_pane_focus_target();
+        if source_ws == target_ws && source_tab == target_tab {
+            let tab = &mut self.state.workspaces[source_ws].tabs[source_tab];
+            if !tab.layout.swap_panes(source_pane, target_pane) {
+                return false;
+            }
+            tab.layout.focus_pane(target_pane);
+        } else {
+            let source_public = self.public_pane_id(source_ws, source_pane);
+            let target_public = self.public_pane_id(target_ws, target_pane);
+            let Some(source_state) = self.state.workspaces[source_ws]
+                .pane_state(source_pane)
+                .cloned()
+            else {
+                return false;
+            };
+            let Some(target_state) = self.state.workspaces[target_ws]
+                .pane_state(target_pane)
+                .cloned()
+            else {
+                return false;
+            };
+            if self.state.workspaces[source_ws].tabs[source_tab]
+                .exchange_pane(source_pane, target_pane, target_state)
+                .is_none()
+            {
+                return false;
+            }
+            if self.state.workspaces[target_ws].tabs[target_tab]
+                .exchange_pane(target_pane, source_pane, source_state)
+                .is_none()
+            {
+                let restored = self.state.workspaces[target_ws]
+                    .pane_state(target_pane)
+                    .cloned();
+                if let Some(restored) = restored {
+                    self.state.workspaces[source_ws].tabs[source_tab].exchange_pane(
+                        target_pane,
+                        source_pane,
+                        restored,
+                    );
+                }
+                return false;
+            }
+            if source_ws != target_ws {
+                self.state.workspaces[source_ws].unregister_moved_pane(source_pane);
+                self.state.workspaces[target_ws].unregister_moved_pane(target_pane);
+                self.state.workspaces[source_ws].register_swapped_in_pane(target_pane);
+                self.state.workspaces[target_ws].register_swapped_in_pane(source_pane);
+                if let Some(public) = source_public {
+                    self.state
+                        .public_pane_id_aliases
+                        .insert(public, source_pane);
+                }
+                if let Some(public) = target_public {
+                    self.state
+                        .public_pane_id_aliases
+                        .insert(public, target_pane);
+                }
+            }
+            self.state.workspaces[source_ws].tabs[source_tab]
+                .layout
+                .focus_pane(target_pane);
+        }
+        self.state.switch_workspace_tab(source_ws, source_tab);
+        self.state
+            .record_pane_focus_change(previous_focus, source_ws, target_pane);
+        self.state.mark_session_dirty();
+        self.schedule_session_save();
+        true
+    }
+
     pub(super) fn emit_layout_updated_snapshot(&mut self, layout: PaneLayoutSnapshot) {
         self.emit_event(EventEnvelope {
             event: EventKind::LayoutUpdated,
@@ -3201,6 +3387,8 @@ mod tests {
             PaneSwapParams {
                 source_pane_id: Some(source_public.clone()),
                 target_pane_id: Some(target_public.clone()),
+                marked: false,
+                mark_toggle: false,
                 ..PaneSwapParams::default()
             },
         );
@@ -3263,6 +3451,8 @@ mod tests {
             PaneSwapParams {
                 source_pane_id: Some(source_public.clone()),
                 target_pane_id: Some("missing-pane".into()),
+                marked: false,
+                mark_toggle: false,
                 ..PaneSwapParams::default()
             },
         );
@@ -3289,6 +3479,8 @@ mod tests {
             PaneSwapParams {
                 source_pane_id: Some("missing-pane".into()),
                 target_pane_id: Some(target_public.clone()),
+                marked: false,
+                mark_toggle: false,
                 ..PaneSwapParams::default()
             },
         );
@@ -3302,6 +3494,131 @@ mod tests {
         assert_eq!(swap.source_pane_id, "missing-pane");
         assert_eq!(swap.target_pane_id, Some(target_public));
         assert_eq!(swap.layout.panes.len(), 1);
+    }
+
+    fn toggle_mark(app: &mut App, public: &str) {
+        app.handle_pane_swap(
+            "mark".into(),
+            PaneSwapParams {
+                source_pane_id: Some(public.into()),
+                mark_toggle: true,
+                ..PaneSwapParams::default()
+            },
+        );
+    }
+
+    fn swap_with_marked(app: &mut App, public: &str) -> String {
+        app.handle_pane_swap(
+            "swap".into(),
+            PaneSwapParams {
+                source_pane_id: Some(public.into()),
+                marked: true,
+                ..PaneSwapParams::default()
+            },
+        )
+    }
+
+    #[test]
+    fn mark_toggle_marks_then_unmarks_the_pane_terminal() {
+        let mut app = app_with_linked_worktree();
+        let pane = app.state.workspaces[0].tabs[0].root_pane;
+        let public = app.public_pane_id(0, pane).unwrap();
+        let terminal = app.state.workspaces[0].terminal_id(pane).cloned();
+
+        toggle_mark(&mut app, &public);
+        assert_eq!(app.state.marked_terminal, terminal);
+
+        toggle_mark(&mut app, &public);
+        assert_eq!(app.state.marked_terminal, None);
+    }
+
+    #[test]
+    fn marked_swap_across_tabs_exchanges_panes_and_keeps_focus_in_place() {
+        let mut app = app_with_linked_worktree();
+        let second_tab = app.state.workspaces[0].test_add_tab(Some("other"));
+        app.state.ensure_test_terminals();
+        let source = app.state.workspaces[0].tabs[0].root_pane;
+        let target = app.state.workspaces[0].tabs[second_tab].root_pane;
+        let source_public = app.public_pane_id(0, source).unwrap();
+        let target_public = app.public_pane_id(0, target).unwrap();
+        let target_terminal = app.state.workspaces[0].terminal_id(target).cloned();
+
+        toggle_mark(&mut app, &target_public);
+        swap_with_marked(&mut app, &source_public);
+
+        let ws = &app.state.workspaces[0];
+        assert_eq!(ws.tabs[0].layout.pane_ids(), vec![target]);
+        assert_eq!(ws.tabs[second_tab].layout.pane_ids(), vec![source]);
+        assert_eq!(ws.tabs[0].layout.focused(), target);
+        assert_eq!(ws.active_tab_index(), 0);
+        assert_eq!(app.state.marked_terminal, target_terminal);
+    }
+
+    #[test]
+    fn marked_swap_across_workspaces_moves_public_pane_numbers() {
+        let mut app = app_with_linked_worktree();
+        app.state.workspaces.push(Workspace::test_new("other"));
+        app.state.ensure_test_terminals();
+        let source = app.state.workspaces[0].tabs[0].root_pane;
+        let target = app.state.workspaces[1].tabs[0].root_pane;
+        let source_public = app.public_pane_id(0, source).unwrap();
+        let target_public = app.public_pane_id(1, target).unwrap();
+
+        toggle_mark(&mut app, &target_public);
+        swap_with_marked(&mut app, &source_public);
+
+        assert_eq!(
+            app.state.workspaces[0].tabs[0].layout.pane_ids(),
+            vec![target]
+        );
+        assert_eq!(
+            app.state.workspaces[1].tabs[0].layout.pane_ids(),
+            vec![source]
+        );
+        assert!(app.public_pane_id(0, target).is_some());
+        assert!(app.public_pane_id(1, source).is_some());
+        assert!(app.public_pane_id(0, source).is_none());
+    }
+
+    #[test]
+    fn marked_swap_without_mark_changes_nothing() {
+        let mut app = app_with_linked_worktree();
+        let second_tab = app.state.workspaces[0].test_add_tab(Some("other"));
+        app.state.ensure_test_terminals();
+        let source = app.state.workspaces[0].tabs[0].root_pane;
+        let source_public = app.public_pane_id(0, source).unwrap();
+
+        let response = swap_with_marked(&mut app, &source_public);
+
+        assert!(response.contains("pane_not_found"));
+        assert_eq!(
+            app.state.workspaces[0].tabs[0].layout.pane_ids(),
+            vec![source]
+        );
+        assert_ne!(
+            app.state.workspaces[0].tabs[second_tab].layout.pane_ids(),
+            vec![source]
+        );
+    }
+
+    #[test]
+    fn marked_swap_in_same_tab_keeps_focus_in_place() {
+        let mut app = app_with_linked_worktree();
+        let source = app.state.workspaces[0].tabs[0].root_pane;
+        let target = app.state.workspaces[0].test_split(ratatui::layout::Direction::Horizontal);
+        app.state.ensure_test_terminals();
+        app.state.workspaces[0].tabs[0].layout.focus_pane(source);
+        let before = app.state.workspaces[0].tabs[0].layout.pane_ids();
+        let source_public = app.public_pane_id(0, source).unwrap();
+        let target_public = app.public_pane_id(0, target).unwrap();
+
+        toggle_mark(&mut app, &target_public);
+        swap_with_marked(&mut app, &source_public);
+
+        let tab = &app.state.workspaces[0].tabs[0];
+        let after = tab.layout.pane_ids();
+        assert_eq!(after, before.iter().rev().copied().collect::<Vec<_>>());
+        assert_eq!(tab.layout.focused(), target);
     }
 
     #[test]
@@ -3318,6 +3635,8 @@ mod tests {
             PaneSwapParams {
                 source_pane_id: Some(source_public.clone()),
                 target_pane_id: Some(target_public.clone()),
+                marked: false,
+                mark_toggle: false,
                 ..PaneSwapParams::default()
             },
         );

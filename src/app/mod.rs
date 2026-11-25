@@ -496,6 +496,7 @@ impl App {
             direct_attach_resize_locks: std::collections::HashSet::new(),
             pane_id_aliases: std::collections::HashMap::new(),
             public_pane_id_aliases: std::collections::HashMap::new(),
+            marked_terminal: None,
             workspaces,
             active,
             previous_pane_focus: None,

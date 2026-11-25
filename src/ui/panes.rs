@@ -50,6 +50,23 @@ fn terminal_inner_rect_for(pane_inner: Rect, scrollbar_gutter: bool) -> Rect {
     )
 }
 
+fn is_marked_pane(app: &AppState, tab: &crate::workspace::Tab, pane_id: PaneId) -> bool {
+    app.marked_terminal
+        .as_ref()
+        .is_some_and(|marked| tab.terminal_id(pane_id) == Some(marked))
+}
+
+fn outline_marked_pane(app: &AppState, tab: &crate::workspace::Tab, infos: &mut [PaneInfo]) {
+    if !app.pane_borders.draws_borders() {
+        return;
+    }
+    for info in infos.iter_mut() {
+        if info.borders.is_empty() && is_marked_pane(app, tab, info.id) {
+            info.borders = Borders::ALL;
+        }
+    }
+}
+
 fn zoomed_pane_borders(app: &AppState, multi_pane: bool) -> Borders {
     if app.pane_borders.shows_borders(multi_pane) && app.pane_outer_borders {
         Borders::ALL
@@ -326,7 +343,14 @@ pub(super) fn resize_tab_panes(
         if let Some((terminal_id, rt)) =
             runtime_for_tab_pane(app, terminal_runtimes, workspace_index, tab, focused_id)
         {
-            let pane_inner = pane_inner_rect(area, zoomed_pane_borders(app, multi_pane));
+            let mut borders = zoomed_pane_borders(app, multi_pane);
+            if borders.is_empty()
+                && app.pane_borders.draws_borders()
+                && is_marked_pane(app, tab, focused_id)
+            {
+                borders = Borders::ALL;
+            }
+            let pane_inner = pane_inner_rect(area, borders);
             let inner_rect = terminal_inner_rect(rt, pane_inner, app.pane_scrollbars);
             if !app.direct_attach_resize_locks.contains(terminal_id) {
                 rt.resize(
@@ -340,12 +364,14 @@ pub(super) fn resize_tab_panes(
         return;
     }
 
-    for info in apply_pane_chrome(
+    let mut infos = apply_pane_chrome(
         tab.layout.panes(area),
         app.pane_borders,
         app.pane_gaps,
         app.pane_outer_borders,
-    ) {
+    );
+    outline_marked_pane(app, tab, &mut infos);
+    for info in infos {
         let pane_inner = pane_inner_rect(info.rect, info.borders);
 
         if let Some((terminal_id, rt)) =
@@ -386,7 +412,13 @@ pub(super) fn compute_pane_infos_for_tab(
 
     if tab.zoomed {
         let focused_id = tab.layout.focused();
-        let borders = zoomed_pane_borders(app, multi_pane);
+        let mut borders = zoomed_pane_borders(app, multi_pane);
+        if borders.is_empty()
+            && app.pane_borders.draws_borders()
+            && is_marked_pane(app, tab, focused_id)
+        {
+            borders = Borders::ALL;
+        }
         let pane_inner = pane_inner_rect(area, borders);
         let mut inner_rect = pane_inner;
         let mut scrollbar_rect = None;
@@ -422,6 +454,7 @@ pub(super) fn compute_pane_infos_for_tab(
         app.pane_gaps,
         app.pane_outer_borders,
     );
+    outline_marked_pane(app, tab, &mut pane_infos);
 
     for info in &mut pane_infos {
         let pane_inner = pane_inner_rect(info.rect, info.borders);
@@ -590,13 +623,18 @@ fn render_pane_borders(
         let focused = pane_infos
             .iter()
             .any(|info| info.is_focused && line_touches_pane(x, y, info, app.pane_gaps));
+        let marked = pane_infos.iter().any(|info| {
+            marked_in_ws(app, ws, info.id) && line_touches_pane(x, y, info, app.pane_gaps)
+        });
         let symbol = line_cell_symbol(line);
         if symbol.is_empty() {
             continue;
         }
         let cell = &mut buf[(x, y)];
         cell.set_symbol(symbol);
-        let color = if focused {
+        let color = if marked {
+            app.palette.yellow
+        } else if focused {
             app.palette.accent
         } else {
             app.palette.overlay0
@@ -605,6 +643,12 @@ fn render_pane_borders(
     }
 
     render_pane_border_titles(app, ws, pane_infos, frame);
+}
+
+fn marked_in_ws(app: &AppState, ws: &crate::workspace::Workspace, pane_id: PaneId) -> bool {
+    app.marked_terminal
+        .as_ref()
+        .is_some_and(|marked| ws.terminal_id(pane_id) == Some(marked))
 }
 
 fn add_split_border_cells(
@@ -1304,6 +1348,32 @@ mod tests {
         let buffer = terminal.backend().buffer();
         assert_eq!(buffer[(1, 1)].style().fg, Some(app.palette.accent));
         assert_eq!(buffer[(2, 1)].style().fg, Some(app.palette.overlay0));
+    }
+
+    #[tokio::test]
+    async fn marked_lone_pane_gets_a_full_border() {
+        let mut app = AppState::test_new();
+        let workspace = Workspace::test_new("test");
+        app.workspaces = vec![workspace];
+        app.active = Some(0);
+        app.ensure_test_terminals();
+        let root_pane = app.workspaces[0].tabs[0].root_pane;
+        let area = Rect::new(0, 0, 40, 8);
+        let terminal_runtimes = TerminalRuntimeRegistry::new();
+        let compute = |app: &AppState| {
+            compute_pane_infos(
+                app,
+                &terminal_runtimes,
+                area,
+                false,
+                crate::kitty_graphics::HostCellSize::default(),
+            )
+        };
+
+        assert_eq!(compute(&app)[0].borders, Borders::NONE);
+
+        app.marked_terminal = app.workspaces[0].terminal_id(root_pane).cloned();
+        assert_eq!(compute(&app)[0].borders, Borders::ALL);
     }
 
     #[tokio::test]

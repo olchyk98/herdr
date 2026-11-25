@@ -969,6 +969,8 @@ fn parse_pane_swap_args(args: &[String]) -> Result<PaneSwapParams, String> {
             Ok(PaneSwapParams {
                 source_pane_id,
                 target_pane_id,
+                marked: false,
+                mark_toggle: false,
                 ..PaneSwapParams::default()
             })
         }

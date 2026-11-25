@@ -3274,6 +3274,12 @@
                 }
               ]
             },
+            "mark_toggle": {
+              "type": "boolean"
+            },
+            "marked": {
+              "type": "boolean"
+            },
             "pane_id": {
               "type": [
                 "string",

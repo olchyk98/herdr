@@ -478,6 +478,24 @@ impl Tab {
         })
     }
 
+    pub(crate) fn exchange_pane(
+        &mut self,
+        old: PaneId,
+        new: PaneId,
+        new_state: PaneState,
+    ) -> Option<PaneState> {
+        if !self.panes.contains_key(&old) || !self.layout.replace_pane(old, new) {
+            return None;
+        }
+        let old_state = self.panes.remove(&old)?;
+        self.panes.insert(new, new_state);
+        if self.root_pane == old {
+            self.root_pane = new;
+        }
+        self.zoomed = false;
+        Some(old_state)
+    }
+
     pub(crate) fn insert_existing_pane(
         &mut self,
         target_pane_id: PaneId,

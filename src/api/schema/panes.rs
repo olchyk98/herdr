@@ -70,6 +70,10 @@ pub struct PaneSwapParams {
     pub source_pane_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_pane_id: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub marked: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mark_toggle: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]

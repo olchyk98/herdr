@@ -290,6 +290,21 @@ impl TileLayout {
         true
     }
 
+    pub fn replace_pane(&mut self, old: PaneId, new: PaneId) -> bool {
+        let ids = self.pane_ids();
+        if old == new || !ids.contains(&old) || ids.contains(&new) {
+            return false;
+        }
+        swap_pane_ids(&mut self.root, old, new);
+        if self.focus == old {
+            self.focus = new;
+        }
+        if self.prev_focus == Some(old) {
+            self.prev_focus = Some(new);
+        }
+        true
+    }
+
     /// Set the ratio of a split node at the given path.
     pub fn set_ratio_at(&mut self, path: &[bool], ratio: f32) -> bool {
         set_ratio_at(&mut self.root, path, ratio.clamp(0.1, 0.9))

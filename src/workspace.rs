@@ -972,6 +972,12 @@ impl Workspace {
         self.unregister_pane(pane_id);
     }
 
+    pub(crate) fn register_swapped_in_pane(&mut self, pane_id: PaneId) {
+        if !self.public_pane_numbers.contains_key(&pane_id) {
+            self.register_new_pane_with_number(pane_id, self.next_public_pane_number);
+        }
+    }
+
     pub fn public_pane_number(&self, pane_id: PaneId) -> Option<usize> {
         self.public_pane_numbers.get(&pane_id).copied()
     }

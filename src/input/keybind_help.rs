@@ -202,6 +202,11 @@ pub(crate) fn keybind_help_groups(
                     "cycle pane previous",
                 ),
                 entry(binding_label(&keybinds.last_pane), "last pane"),
+                entry(binding_label(&keybinds.mark_pane), "mark pane"),
+                entry(
+                    binding_label(&keybinds.swap_marked_pane),
+                    "swap with marked pane",
+                ),
             ],
         ),
     ];

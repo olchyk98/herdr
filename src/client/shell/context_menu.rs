@@ -399,6 +399,8 @@ impl ClientShellState {
                             direction: None,
                             source_pane_id: Some(source_pane_id.clone()),
                             target_pane_id: Some(pane_id),
+                            marked: false,
+                            mark_toggle: false,
                         }),
                         outcome,
                     );

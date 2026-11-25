@@ -1044,6 +1044,8 @@ impl ClientShellState {
                 direction: Some(direction(action)?),
                 source_pane_id: None,
                 target_pane_id: None,
+                marked: false,
+                mark_toggle: false,
             })),
             KeybindAction::SplitVertical | KeybindAction::SplitHorizontal => {
                 Some(Method::PaneSplit(PaneSplitParams {
@@ -1096,6 +1098,16 @@ impl ClientShellState {
                     pane_id: pane_id.clone(),
                 }))
             }
+            KeybindAction::MarkPane => Some(Method::PaneSwap(PaneSwapParams {
+                source_pane_id: focused_pane,
+                mark_toggle: true,
+                ..PaneSwapParams::default()
+            })),
+            KeybindAction::SwapMarkedPane => Some(Method::PaneSwap(PaneSwapParams {
+                source_pane_id: focused_pane,
+                marked: true,
+                ..PaneSwapParams::default()
+            })),
             KeybindAction::Zoom => Some(Method::PaneZoom(PaneZoomParams {
                 pane_id: focused_pane,
                 mode: PaneZoomMode::Toggle,
