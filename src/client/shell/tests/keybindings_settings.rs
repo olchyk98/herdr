@@ -372,7 +372,7 @@ detach = "prefix+x"
         .collect::<Vec<_>>()
         .join("\n");
     assert!(text.contains("PREFIX"), "frame: {text:?}");
-    assert!(text.contains("ctrl+a"), "frame: {text:?}");
+    assert!(text.contains("c tab"), "frame: {text:?}");
 
     let detach = state.handle_input_bytes(b"x");
     assert!(detach.detach);

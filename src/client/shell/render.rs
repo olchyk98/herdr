@@ -84,18 +84,28 @@ pub(super) fn render_mode_bar(
     } else {
         match mode {
             ClientShellMode::Prefix => {
-                segments.extend([
-                    (" PREFIX ".to_owned(), mode_style),
-                    (" ".to_owned(), base),
-                    ("esc".to_owned(), key),
-                    (" cancel  ".to_owned(), base),
-                    (prefix, key),
-                    (" send prefix  ".to_owned(), base),
-                    (prefix_rhs(&keybinds.keybinds.workspace_picker), key),
-                    (" workspace nav  ".to_owned(), base),
-                    (prefix_rhs(&keybinds.keybinds.help), key),
-                    (" keybinds".to_owned(), base),
-                ]);
+                let _ = prefix;
+                let k = &keybinds.keybinds;
+                segments.extend([(" PREFIX ".to_owned(), mode_style), (" ".to_owned(), base)]);
+                for (bindings, label) in [
+                    (&k.new_tab, "tab"),
+                    (&k.new_workspace, "space"),
+                    (&k.split_vertical, "split |"),
+                    (&k.split_horizontal, "split -"),
+                    (&k.mark_pane, "mark"),
+                    (&k.swap_marked_pane, "swap"),
+                    (&k.goto, "agents"),
+                    (&k.workspace_picker, "spaces"),
+                    (&k.rename_tab, "rename"),
+                    (&k.zoom, "zoom"),
+                    (&k.close_pane, "close"),
+                    (&k.help, "keys"),
+                ] {
+                    if let Some(rhs) = bindings.prefix_rhs_label() {
+                        segments.push((rhs, key));
+                        segments.push((format!(" {label}  "), base));
+                    }
+                }
             }
             ClientShellMode::Navigate => {
                 segments.extend([
