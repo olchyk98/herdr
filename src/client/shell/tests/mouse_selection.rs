@@ -1047,7 +1047,7 @@ fn tab_click_waits_for_release_and_drag_reorders_by_stable_id() {
 
     let down = state.handle_raw_events(vec![RawInputEvent::Mouse(crossterm::event::MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
-        column: first.x + 1,
+        column: first.x,
         row: first.y,
         modifiers: KeyModifiers::empty(),
     })]);
@@ -1094,13 +1094,13 @@ fn tab_click_waits_for_release_and_drag_reorders_by_stable_id() {
     let second = state.hits.tabs[1].0;
     state.handle_raw_events(vec![RawInputEvent::Mouse(crossterm::event::MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
-        column: second.x + 1,
+        column: second.x,
         row: second.y,
         modifiers: KeyModifiers::empty(),
     })]);
     let click = state.handle_raw_events(vec![RawInputEvent::Mouse(crossterm::event::MouseEvent {
         kind: MouseEventKind::Up(MouseButton::Left),
-        column: second.x + 1,
+        column: second.x,
         row: second.y,
         modifiers: KeyModifiers::empty(),
     })]);
@@ -1130,7 +1130,7 @@ fn tab_drag_clears_its_drop_target_after_leaving_the_tab_row() {
     let third = state.hits.tabs[2].0;
     state.handle_raw_events(vec![RawInputEvent::Mouse(crossterm::event::MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
-        column: first.x + 1,
+        column: first.x,
         row: first.y,
         modifiers: KeyModifiers::empty(),
     })]);
@@ -1200,7 +1200,7 @@ fn context_menu_keyboard_and_outside_click_are_client_owned() {
     let tab = state.hits.tabs[0].0;
     state.handle_raw_events(vec![RawInputEvent::Mouse(crossterm::event::MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Right),
-        column: tab.x + 1,
+        column: tab.x,
         row: tab.y,
         modifiers: KeyModifiers::empty(),
     })]);

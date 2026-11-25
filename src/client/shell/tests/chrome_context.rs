@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn tab_overflow_controls_scroll_the_client_owned_tab_bar() {
     let mut snapshot = snapshot();
-    snapshot.tabs.extend((2..=8).map(|number| ClientShellTab {
+    snapshot.tabs.extend((2..=40).map(|number| ClientShellTab {
         tab_id: format!("tab_{number}"),
         workspace_id: "ws_1".into(),
         number,
@@ -41,7 +41,7 @@ fn tab_overflow_controls_scroll_the_client_owned_tab_bar() {
 
     state.compose(300, 20).expect("tabs without overflow");
     assert_eq!(state.tab_scroll, 0);
-    assert_eq!(state.hits.tabs.len(), 8);
+    assert_eq!(state.hits.tabs.len(), 40);
     state.compose(80, 20).expect("focused tab after narrowing");
     assert!(state.hits.tabs.iter().any(|(_, tab_id)| tab_id == "tab_8"));
 }
@@ -85,11 +85,11 @@ fn focused_last_overflow_tab_shows_its_full_label() {
         state.set_snapshot(Box::new(projected.clone()));
         state.set_pane_surface(surface());
         let frame = state
-            .compose(133, 20)
+            .compose(100, 20)
             .expect("reporter's overflowing strip");
         assert_eq!(
             state.hits.new_tab.right() - state.hits.tab_scroll_left.x,
-            107
+            74
         );
         let rect = state
             .hits
@@ -120,7 +120,7 @@ fn focused_last_overflow_tab_shows_its_full_label() {
         row: left.y,
         modifiers: KeyModifiers::empty(),
     })]);
-    let frame = state.compose(133, 20).expect("manual scroll left");
+    let frame = state.compose(100, 20).expect("manual scroll left");
     assert_eq!(state.tab_scroll, end_scroll - 1);
     let right = state.hits.tab_scroll_right;
     assert_eq!(
@@ -134,7 +134,7 @@ fn focused_last_overflow_tab_shows_its_full_label() {
         row: right.y,
         modifiers: KeyModifiers::empty(),
     })]);
-    let frame = state.compose(133, 20).expect("manual scroll right");
+    let frame = state.compose(100, 20).expect("manual scroll right");
     assert_eq!(state.tab_scroll, end_scroll);
     assert!(frame_rows(&frame)[0].contains("nvim test"));
     assert_eq!(

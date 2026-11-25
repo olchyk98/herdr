@@ -25,7 +25,7 @@ pub(crate) fn render_tab_bar(
         .iter()
         .map(|tab| {
             let label = tab_label(tab);
-            display_width(&label).saturating_add(4).max(MIN_TAB_WIDTH)
+            display_width(&label).max(1)
         })
         .collect::<Vec<_>>();
     let content = tab_bar_content_area(snapshot, area);
@@ -59,7 +59,11 @@ pub(crate) fn render_tab_bar(
     }
     *reveal_focused_tab = false;
 
-    let mut x = content.x;
+    let mut x = if overflow {
+        content.x
+    } else {
+        content.x + content.width.saturating_sub(desired_total) / 2
+    };
     let tab_right = if overflow && mouse_chrome {
         hits.tab_scroll_left = Rect::new(
             content.x,

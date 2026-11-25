@@ -253,7 +253,7 @@ fn tab_bar_renders_endpoint_status_ellipses_and_clamps_to_useful_scroll() {
         },
     ];
     projected.tab_bar_right_separator = " · ".into();
-    for number in 2..=8 {
+    for number in 2..=40 {
         projected.tabs.push(ClientShellTab {
             tab_id: format!("tab_{number}"),
             workspace_id: "ws_1".into(),
@@ -281,7 +281,7 @@ fn tab_bar_renders_endpoint_status_ellipses_and_clamps_to_useful_scroll() {
     state.tab_scroll = usize::MAX;
     state.reveal_focused_tab = false;
     state.compose(106, 20).expect("clamped tab scroll");
-    assert!(state.tab_scroll < 7);
+    assert!(state.tab_scroll < 39);
     let manual_scroll = state.tab_scroll;
     let mut replacement = (**state.snapshot.as_ref().expect("snapshot")).clone();
     replacement.revision = 2;
