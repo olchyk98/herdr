@@ -66,6 +66,7 @@ pub(crate) enum KeybindAction {
     LastPane,
     MarkPane,
     SwapMarkedPane,
+    NextAgentOrWorkspace,
     Help,
     Settings,
     ReloadConfig,
@@ -136,6 +137,10 @@ pub(crate) fn resolve_non_indexed_action(
         (&keybinds.last_pane, KeybindAction::LastPane),
         (&keybinds.mark_pane, KeybindAction::MarkPane),
         (&keybinds.swap_marked_pane, KeybindAction::SwapMarkedPane),
+        (
+            &keybinds.next_agent_or_workspace,
+            KeybindAction::NextAgentOrWorkspace,
+        ),
         (&keybinds.cycle_pane_next, KeybindAction::CyclePaneNext),
         (
             &keybinds.cycle_pane_previous,

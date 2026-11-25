@@ -184,6 +184,7 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # last_pane = ""          # optional, unset by default; bind e.g. "prefix+tab" for global back-and-forth
 # mark_pane = ""          # optional, unset by default; bind e.g. "prefix+m"
 # swap_marked_pane = ""   # optional, unset by default; swaps the focused pane with the marked one
+# next_agent_or_workspace = ""   # optional; next tab if several, else next workspace if several, else next agent
 # split_vertical = "prefix+v"
 # split_horizontal = "prefix+minus"
 # close_pane = "prefix+x"

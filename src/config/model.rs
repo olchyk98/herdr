@@ -438,6 +438,8 @@ pub struct KeysConfig {
     pub mark_pane: BindingConfig,
     /// Swap the focused pane with the marked pane. Unset by default.
     pub swap_marked_pane: BindingConfig,
+    /// Next tab, else next workspace, else next agent. Unset by default.
+    pub next_agent_or_workspace: BindingConfig,
     /// Split pane vertically (side by side). Default: "prefix+v"
     pub split_vertical: BindingConfig,
     /// Split pane horizontally (stacked). Default: "prefix+minus"
@@ -580,6 +582,8 @@ pub(crate) struct KeysConfigOverlay {
     #[serde(skip_serializing_if = "Option::is_none")]
     swap_marked_pane: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    next_agent_or_workspace: Option<BindingConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     split_vertical: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     split_horizontal: Option<BindingConfig>,
@@ -703,6 +707,7 @@ impl<'de> Deserialize<'de> for KeysConfig {
         apply_field!(last_pane);
         apply_field!(mark_pane);
         apply_field!(swap_marked_pane);
+        apply_field!(next_agent_or_workspace);
         apply_field!(split_vertical);
         apply_field!(split_horizontal);
         apply_field!(close_pane);
@@ -810,6 +815,7 @@ impl KeysConfig {
         copy_effective_action_field!(last_pane, keybinds.last_pane);
         copy_effective_action_field!(mark_pane, keybinds.mark_pane);
         copy_effective_action_field!(swap_marked_pane, keybinds.swap_marked_pane);
+        copy_effective_action_field!(next_agent_or_workspace, keybinds.next_agent_or_workspace);
         copy_effective_action_field!(split_vertical, keybinds.split_vertical);
         copy_effective_action_field!(split_horizontal, keybinds.split_horizontal);
         copy_effective_action_field!(close_pane, keybinds.close_pane);
@@ -1184,6 +1190,7 @@ impl Default for KeysConfig {
             last_pane: BindingConfig::empty(),
             mark_pane: BindingConfig::empty(),
             swap_marked_pane: BindingConfig::empty(),
+            next_agent_or_workspace: BindingConfig::empty(),
             split_vertical: BindingConfig::one("prefix+v"),
             split_horizontal: BindingConfig::one("prefix+minus"),
             close_pane: BindingConfig::one("prefix+x"),

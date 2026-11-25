@@ -1682,3 +1682,36 @@ fn semantic_notifications_use_client_policy_and_stable_navigation_targets() {
     assert!(state.visible_notification.is_none());
     assert_eq!(state.pending_notifications.len(), 1);
 }
+
+#[test]
+fn next_agent_or_workspace_prefers_tabs_then_workspaces_then_agents() {
+    use crate::input::KeybindAction;
+    let resolve = |projected: &ClientShellSnapshot| {
+        let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+        state.set_snapshot(Box::new(projected.clone()));
+        state.resolve_next_agent_or_workspace(KeybindAction::NextAgentOrWorkspace)
+    };
+    let mut projected = snapshot();
+    projected.workspaces.truncate(1);
+    projected.tabs.retain(|tab| tab.workspace_id == projected.workspaces[0].workspace_id);
+    projected.focused_workspace_id = Some(projected.workspaces[0].workspace_id.clone());
+    assert_eq!(resolve(&projected), KeybindAction::NextAgent);
+
+    let mut second_workspace = projected.workspaces[0].clone();
+    second_workspace.workspace_id = "workspace_2".into();
+    projected.workspaces.push(second_workspace);
+    assert_eq!(resolve(&projected), KeybindAction::NextWorkspace);
+
+    let mut second_tab = projected.tabs[0].clone();
+    second_tab.tab_id = "tab_2".into();
+    second_tab.focused = false;
+    projected.tabs.push(second_tab);
+    assert_eq!(resolve(&projected), KeybindAction::NextTab);
+
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+    state.set_snapshot(Box::new(projected));
+    assert_eq!(
+        state.resolve_next_agent_or_workspace(KeybindAction::NextTab),
+        KeybindAction::NextTab
+    );
+}

@@ -207,6 +207,10 @@ pub(crate) fn keybind_help_groups(
                     binding_label(&keybinds.swap_marked_pane),
                     "swap with marked pane",
                 ),
+                entry(
+                    binding_label(&keybinds.next_agent_or_workspace),
+                    "next tab, workspace or agent",
+                ),
             ],
         ),
     ];

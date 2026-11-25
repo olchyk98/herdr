@@ -169,6 +169,7 @@ impl ClientShellState {
                     }
                     return;
                 }
+                let action = self.resolve_next_agent_or_workspace(action);
                 if self.handle_endpoint_navigation(action, outcome) {
                     return;
                 }
@@ -856,6 +857,33 @@ impl ClientShellState {
             Err(_) => true,
         };
         (repaint, Vec::new())
+    }
+
+    pub(super) fn resolve_next_agent_or_workspace(
+        &self,
+        action: crate::input::KeybindAction,
+    ) -> crate::input::KeybindAction {
+        use crate::input::KeybindAction;
+        if action != KeybindAction::NextAgentOrWorkspace {
+            return action;
+        }
+        let Some(snapshot) = self.snapshot.as_deref() else {
+            return KeybindAction::NextAgent;
+        };
+        let tab_count = snapshot.focused_workspace_id.as_ref().map_or(0, |workspace| {
+            snapshot
+                .tabs
+                .iter()
+                .filter(|tab| &tab.workspace_id == workspace)
+                .count()
+        });
+        if tab_count > 1 {
+            KeybindAction::NextTab
+        } else if snapshot.workspaces.len() > 1 {
+            KeybindAction::NextWorkspace
+        } else {
+            KeybindAction::NextAgent
+        }
     }
 
     pub(super) fn endpoint_method_for_action(

@@ -395,6 +395,7 @@ pub struct Keybinds {
     pub last_pane: ActionKeybinds,
     pub mark_pane: ActionKeybinds,
     pub swap_marked_pane: ActionKeybinds,
+    pub next_agent_or_workspace: ActionKeybinds,
     pub split_vertical: ActionKeybinds,
     pub split_horizontal: ActionKeybinds,
     pub close_pane: ActionKeybinds,
@@ -580,6 +581,7 @@ impl Config {
             last_pane: empty_action!(),
             mark_pane: empty_action!(),
             swap_marked_pane: empty_action!(),
+            next_agent_or_workspace: empty_action!(),
             split_vertical: empty_action!(),
             split_horizontal: empty_action!(),
             close_pane: empty_action!(),
@@ -728,6 +730,11 @@ impl Config {
             apply_action!(keybinds.last_pane, last_pane, source);
             apply_action!(keybinds.mark_pane, mark_pane, source);
             apply_action!(keybinds.swap_marked_pane, swap_marked_pane, source);
+            apply_action!(
+                keybinds.next_agent_or_workspace,
+                next_agent_or_workspace,
+                source
+            );
             apply_action!(keybinds.cycle_pane_next, cycle_pane_next, source);
             apply_action!(keybinds.cycle_pane_previous, cycle_pane_previous, source);
             apply_action!(keybinds.split_vertical, split_vertical, source);
