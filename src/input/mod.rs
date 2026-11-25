@@ -10,8 +10,8 @@ pub(crate) use keybind_help::{
 };
 pub(crate) use keybindings::{
     resolve_custom_command, resolve_direct_binding, resolve_indexed_action,
-    resolve_non_indexed_action, resolve_prefix_binding, KeybindAction, KeybindDispatch,
-    KeybindMatch,
+    resolve_non_indexed_action, resolve_prefix_binding, resolve_sequence_binding,
+    resolve_sequence_leader, KeybindAction, KeybindDispatch, KeybindMatch,
 };
 pub(crate) use lease::{InputLease, InputLeaseKey, InputLeaseTable, RepeatPlan};
 #[cfg(not(windows))]

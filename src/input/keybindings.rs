@@ -1,6 +1,6 @@
 use crossterm::event::KeyCode;
 
-use crate::config::{CustomCommandKeybind, Keybinds};
+use crate::config::{CustomCommandKeybind, KeyCombo, Keybinds};
 
 use super::TerminalKey;
 
@@ -8,6 +8,7 @@ use super::TerminalKey;
 pub(crate) enum KeybindDispatch {
     Direct,
     Prefix,
+    Sequence(KeyCombo),
 }
 
 #[derive(Debug, Clone)]
@@ -93,12 +94,46 @@ pub(crate) fn resolve_prefix_binding(
     })
 }
 
+pub(crate) fn resolve_sequence_binding(
+    keybinds: &Keybinds,
+    leader: KeyCombo,
+    key: &TerminalKey,
+) -> Option<KeybindMatch> {
+    let dispatch = KeybindDispatch::Sequence(leader);
+    resolve_exact_binding(keybinds, key, dispatch).or_else(|| {
+        generated_character_key(key)
+            .and_then(|generated_key| resolve_exact_binding(keybinds, &generated_key, dispatch))
+    })
+}
+
+pub(crate) fn resolve_sequence_leader(keybinds: &Keybinds, key: &TerminalKey) -> Option<KeyCombo> {
+    let leader_for = |key: &TerminalKey| {
+        action_bindings(keybinds)
+            .into_iter()
+            .find_map(|(bindings, _)| bindings.sequence_leader_for(key))
+            .or_else(|| {
+                keybinds
+                    .custom_commands
+                    .iter()
+                    .find_map(|command| command.bindings.sequence_leader_for(key))
+            })
+    };
+    leader_for(key)
+        .or_else(|| generated_character_key(key).and_then(|generated| leader_for(&generated)))
+}
+
 pub(crate) fn resolve_non_indexed_action(
     keybinds: &Keybinds,
     key: &TerminalKey,
     dispatch: KeybindDispatch,
 ) -> Option<KeybindAction> {
-    for (bindings, action) in [
+    action_bindings(keybinds)
+        .into_iter()
+        .find_map(|(bindings, action)| action_matches(bindings, key, dispatch).then_some(action))
+}
+
+fn action_bindings(keybinds: &Keybinds) -> Vec<(&crate::config::ActionKeybinds, KeybindAction)> {
+    vec![
         (&keybinds.help, KeybindAction::Help),
         (&keybinds.settings, KeybindAction::Settings),
         (&keybinds.workspace_picker, KeybindAction::WorkspacePicker),
@@ -163,12 +198,7 @@ pub(crate) fn resolve_non_indexed_action(
         ),
         (&keybinds.detach, KeybindAction::Detach),
         (&keybinds.goto, KeybindAction::OpenNavigator),
-    ] {
-        if action_matches(bindings, key, dispatch) {
-            return Some(action);
-        }
-    }
-    None
+    ]
 }
 
 pub(crate) fn resolve_custom_command(
@@ -182,6 +212,7 @@ pub(crate) fn resolve_custom_command(
         .find(|binding| match dispatch {
             KeybindDispatch::Direct => binding.bindings.matches_direct_key(key),
             KeybindDispatch::Prefix => binding.bindings.matches_prefix_key(key),
+            KeybindDispatch::Sequence(leader) => binding.bindings.matches_sequence_key(leader, key),
         })
         .cloned()
 }
@@ -198,6 +229,7 @@ pub(crate) fn resolve_indexed_action(
             let dispatch_matches = match dispatch {
                 KeybindDispatch::Direct => binding.trigger.is_direct(),
                 KeybindDispatch::Prefix => binding.trigger.is_prefix(),
+                KeybindDispatch::Sequence(_) => false,
             };
             let expected_modifiers = crate::config::normalize_key_combo(binding.trigger.combo()).1;
             dispatch_matches && (actual_modifiers == expected_modifiers) == exact_modifiers
@@ -260,6 +292,7 @@ fn action_matches(
     match dispatch {
         KeybindDispatch::Direct => bindings.matches_direct_key(key),
         KeybindDispatch::Prefix => bindings.matches_prefix_key(key),
+        KeybindDispatch::Sequence(leader) => bindings.matches_sequence_key(leader, key),
     }
 }
 
@@ -268,6 +301,34 @@ mod tests {
     use crossterm::event::{KeyCode, KeyModifiers};
 
     use super::*;
+
+    #[test]
+    fn prefix_sequence_bindings_need_the_leader_then_the_key() {
+        let config: crate::config::Config = toml::from_str(
+            "[keys]\nrename_pane = \"prefix+b+r\"\n[[keys.command]]\nkey = \"prefix+b+shift+r\"\ntype = \"shell\"\ncommand = \"true\"",
+        )
+        .unwrap();
+        assert!(config.collect_diagnostics().is_empty());
+        let keybinds = config.keybinds();
+        let b = TerminalKey::new(KeyCode::Char('b'), KeyModifiers::empty());
+        let r = TerminalKey::new(KeyCode::Char('r'), KeyModifiers::empty());
+        let shift_r = TerminalKey::new(KeyCode::Char('R'), KeyModifiers::SHIFT);
+
+        let leader = resolve_sequence_leader(&keybinds, &b).expect("b is a leader");
+        assert!(resolve_sequence_leader(&keybinds, &r).is_none());
+        assert!(matches!(
+            resolve_sequence_binding(&keybinds, leader, &r),
+            Some(KeybindMatch::Action(KeybindAction::RenamePane))
+        ));
+        assert!(matches!(
+            resolve_sequence_binding(&keybinds, leader, &shift_r),
+            Some(KeybindMatch::Command(_))
+        ));
+        assert!(!matches!(
+            resolve_prefix_binding(&keybinds, &r),
+            Some(KeybindMatch::Action(KeybindAction::RenamePane))
+        ));
+    }
 
     #[test]
     fn clear_pane_is_unbound_by_default_and_configurable() {

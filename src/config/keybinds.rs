@@ -161,12 +161,20 @@ pub enum CustomCommandAction {
 pub enum BindingTrigger {
     Direct(KeyCombo),
     Prefix(KeyCombo),
+    Sequence(KeyCombo, KeyCombo),
 }
 
 impl BindingTrigger {
     pub fn combo(self) -> KeyCombo {
         match self {
-            Self::Direct(combo) | Self::Prefix(combo) => combo,
+            Self::Direct(combo) | Self::Prefix(combo) | Self::Sequence(_, combo) => combo,
+        }
+    }
+
+    pub fn sequence_leader(self) -> Option<KeyCombo> {
+        match self {
+            Self::Sequence(leader, _) => Some(leader),
+            _ => None,
         }
     }
 
@@ -262,6 +270,26 @@ impl ActionKeybinds {
         self.bindings
             .iter()
             .any(|binding| binding.trigger.is_direct() && binding.matches_terminal_key(key))
+    }
+
+    pub fn matches_sequence_key(&self, leader: KeyCombo, key: &TerminalKey) -> bool {
+        let leader = normalize_key_combo(leader);
+        self.bindings.iter().any(|binding| {
+            binding
+                .trigger
+                .sequence_leader()
+                .is_some_and(|own| normalize_key_combo(own) == leader)
+                && binding.matches_terminal_key(key)
+        })
+    }
+
+    pub fn sequence_leader_for(&self, key: &TerminalKey) -> Option<KeyCombo> {
+        self.bindings.iter().find_map(|binding| {
+            binding
+                .trigger
+                .sequence_leader()
+                .filter(|leader| terminal_key_matches_combo(key, *leader))
+        })
     }
 
     pub fn labels(&self) -> Vec<String> {
@@ -437,6 +465,7 @@ struct BindingRegistry {
     prefix_source: BindingSource,
     direct: std::collections::HashMap<KeyCombo, RegisteredBinding>,
     prefix: std::collections::HashMap<KeyCombo, RegisteredBinding>,
+    sequence: std::collections::HashMap<(KeyCombo, KeyCombo), RegisteredBinding>,
 }
 
 impl BindingRegistry {
@@ -449,6 +478,7 @@ impl BindingRegistry {
             prefix_source,
             direct: std::collections::HashMap::new(),
             prefix: std::collections::HashMap::new(),
+            sequence: std::collections::HashMap::new(),
         }
     }
 
@@ -479,6 +509,9 @@ impl BindingRegistry {
         match binding.trigger {
             BindingTrigger::Direct(combo) => self.direct.get(&normalize_key_combo(combo)),
             BindingTrigger::Prefix(combo) => self.prefix.get(&normalize_key_combo(combo)),
+            BindingTrigger::Sequence(leader, combo) => self
+                .sequence
+                .get(&(normalize_key_combo(leader), normalize_key_combo(combo))),
         }
     }
 
@@ -493,6 +526,12 @@ impl BindingRegistry {
             }
             BindingTrigger::Prefix(combo) => {
                 self.prefix.insert(normalize_key_combo(combo), registered());
+            }
+            BindingTrigger::Sequence(leader, combo) => {
+                self.sequence.insert(
+                    (normalize_key_combo(leader), normalize_key_combo(combo)),
+                    registered(),
+                );
             }
         }
     }
@@ -1167,7 +1206,12 @@ fn parse_binding_string(raw: &str) -> Option<ParsedBinding> {
         return Some(ParsedBinding::Range(bindings));
     }
 
-    let combo = parse_key_combo(body)?;
+    let Some(combo) = parse_key_combo(body) else {
+        return trigger_prefix
+            .then(|| parse_sequence_binding(body))
+            .flatten()
+            .map(ParsedBinding::Single);
+    };
     let label = if trigger_prefix {
         format!("prefix+{}", format_key_combo(combo))
     } else {
@@ -1181,6 +1225,25 @@ fn parse_binding_string(raw: &str) -> Option<ParsedBinding> {
         },
         label,
     }))
+}
+
+fn parse_sequence_binding(body: &str) -> Option<ResolvedBinding> {
+    body.match_indices('+').find_map(|(index, _)| {
+        let (leader_raw, rest) = (&body[..index], &body[index + 1..]);
+        if parse_modifier_token(leader_raw).is_some() {
+            return None;
+        }
+        let leader = parse_key_combo(leader_raw)?;
+        let combo = parse_key_combo(rest)?;
+        Some(ResolvedBinding {
+            trigger: BindingTrigger::Sequence(leader, combo),
+            label: format!(
+                "prefix+{}+{}",
+                format_key_combo(leader),
+                format_key_combo(combo)
+            ),
+        })
+    })
 }
 
 pub fn format_key_combo(binding: KeyCombo) -> String {

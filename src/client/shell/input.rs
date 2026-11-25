@@ -696,8 +696,27 @@ impl ClientShellState {
                     outcome.repaint = true;
                     return self.focused_pane_id().map(ClientInputTarget::Pane);
                 }
+                if let Some(leader) = self.pending_sequence_leader.take() {
+                    self.mode = return_mode;
+                    outcome.repaint = true;
+                    if let Some(binding) = crate::input::resolve_sequence_binding(
+                        &self.config.keybinds.keybinds,
+                        leader,
+                        key,
+                    ) {
+                        self.record_binding(binding, outcome);
+                    }
+                    return None;
+                }
                 if key.code == KeyCode::Esc {
                     self.mode = return_mode;
+                    outcome.repaint = true;
+                    return None;
+                }
+                if let Some(leader) =
+                    crate::input::resolve_sequence_leader(&self.config.keybinds.keybinds, key)
+                {
+                    self.pending_sequence_leader = Some(leader);
                     outcome.repaint = true;
                     return None;
                 }
