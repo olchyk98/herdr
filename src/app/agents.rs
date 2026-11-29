@@ -19,6 +19,24 @@ fn valid_agent_name(name: &str) -> bool {
         && chars.all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || matches!(ch, '-' | '_'))
 }
 
+/// Turns a free-text label into the agent name grammar: lowercase ascii,
+/// digits, "-" and "_", starting with a letter, at most 32 chars.
+/// None when nothing usable is left.
+fn agent_name_from_label(label: &str) -> Option<String> {
+    let mut name = String::new();
+    for ch in label.trim().chars().flat_map(char::to_lowercase) {
+        if ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_' {
+            name.push(ch);
+        } else if !name.is_empty() && !name.ends_with('-') {
+            name.push('-');
+        }
+    }
+    let name = name.trim_start_matches(|ch: char| !ch.is_ascii_lowercase());
+    let name: String = name.chars().take(32).collect();
+    let name = name.trim_end_matches('-').to_string();
+    valid_agent_name(&name).then_some(name)
+}
+
 impl App {
     pub(super) fn collect_agent_infos(&self) -> Vec<crate::api::schema::AgentInfo> {
         self.state
@@ -406,6 +424,49 @@ impl App {
         })
     }
 
+    /// Gives every agent in a tab the tab's name, in the agent grammar
+    /// ("Auth Fix!" -> "auth-fix"). With several agents the later ones get
+    /// "-2", "-3"... A name taken elsewhere moves on to the next suffix.
+    /// Best effort: a tab rename never fails because of its agents.
+    pub(super) fn rename_tab_agents(&mut self, ws_idx: usize, tab_idx: usize, label: &str) {
+        let base = agent_name_from_label(label);
+        let Some(pane_ids) = self
+            .state
+            .workspaces
+            .get(ws_idx)
+            .and_then(|ws| ws.tabs.get(tab_idx))
+            .map(|tab| tab.layout.pane_ids())
+        else {
+            return;
+        };
+        let agent_panes: Vec<String> = pane_ids
+            .into_iter()
+            .filter_map(|pane_id| self.agent_info(ws_idx, pane_id))
+            .filter(|agent| !agent.launch_pending)
+            .map(|agent| agent.pane_id)
+            .collect();
+        let mut suffix = 1;
+        for pane_id in agent_panes {
+            let Some(base) = base.as_deref() else {
+                let _ = self.rename_agent_target(&pane_id, None);
+                continue;
+            };
+            while suffix <= 99 {
+                let candidate = if suffix == 1 {
+                    base.to_string()
+                } else {
+                    let tail = format!("-{suffix}");
+                    format!("{}{tail}", &base[..base.len().min(32 - tail.len())])
+                };
+                suffix += 1;
+                match self.rename_agent_target(&pane_id, Some(candidate)) {
+                    Err(AgentRenameError::DuplicateName { .. }) => continue,
+                    _ => break,
+                }
+            }
+        }
+    }
+
     fn agent_name_conflicts(
         &self,
         name: &str,
@@ -478,6 +539,15 @@ pub(super) enum AgentRenameError {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn agent_name_from_label_follows_the_agent_grammar() {
+        use super::agent_name_from_label as f;
+        assert_eq!(f("Auth Fix!").as_deref(), Some("auth-fix"));
+        assert_eq!(f("  2 my_tab  ").as_deref(), Some("my_tab"));
+        assert_eq!(f("!!!"), None);
+        assert_eq!(f(&"a".repeat(40)).map(|n| n.len()), Some(32));
+    }
+
     use super::valid_agent_name;
 
     #[test]
