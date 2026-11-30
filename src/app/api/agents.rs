@@ -949,4 +949,41 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn pane_rename_also_names_the_pane_agent() {
+        let mut app = app_with_agent();
+        let pane_id = app.state.workspaces[0].tabs[0].root_pane;
+        let terminal_id = app.state.workspaces[0].tabs[0].panes[&pane_id]
+            .attached_terminal_id
+            .clone();
+        app.state
+            .terminals
+            .get_mut(&terminal_id)
+            .unwrap()
+            .set_detected_state(Some(Agent::Pi), AgentState::Idle);
+        let target = app.public_pane_id(0, pane_id).unwrap();
+        let rename = |app: &mut App, label: Option<&str>| {
+            app.handle_pane_rename(
+                "req".into(),
+                crate::api::schema::PaneRenameParams {
+                    pane_id: target.clone(),
+                    label: label.map(str::to_string),
+                },
+            );
+        };
+
+        rename(&mut app, Some("Auth Fix!"));
+        assert_eq!(app.state.terminals[&terminal_id].agent_name.as_deref(), Some("auth-fix"));
+        assert_eq!(
+            app.state.terminals[&terminal_id].manual_label.as_deref(),
+            Some("Auth Fix!")
+        );
+
+        rename(&mut app, Some("123"));
+        assert_eq!(app.state.terminals[&terminal_id].agent_name.as_deref(), Some("auth-fix"));
+
+        rename(&mut app, None);
+        assert_eq!(app.state.terminals[&terminal_id].agent_name, None);
+    }
 }

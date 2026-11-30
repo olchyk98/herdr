@@ -1505,11 +1505,18 @@ impl App {
         let Some(terminal) = self.state.terminals.get_mut(&terminal_id) else {
             return pane_not_found(id, &params.pane_id);
         };
-        match params.label.map(|label| label.trim().to_string()) {
-            Some(label) if !label.is_empty() => terminal.set_manual_label(label),
-            _ => terminal.clear_manual_label(),
+        let label = params
+            .label
+            .map(|label| label.trim().to_string())
+            .filter(|label| !label.is_empty());
+        match label.clone() {
+            Some(label) => terminal.set_manual_label(label),
+            None => terminal.clear_manual_label(),
         }
         self.state.mark_session_dirty();
+        if let Some(public_pane_id) = self.public_pane_id(ws_idx, pane_id) {
+            self.rename_pane_agent(&public_pane_id, label.as_deref());
+        }
         let pane = self.pane_info(ws_idx, pane_id).unwrap();
 
         encode_success(id, ResponseResult::PaneInfo { pane })

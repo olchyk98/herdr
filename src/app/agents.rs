@@ -426,10 +426,8 @@ impl App {
 
     /// Gives every agent in a tab the tab's name, in the agent grammar
     /// ("Auth Fix!" -> "auth-fix"). With several agents the later ones get
-    /// "-2", "-3"... A name taken elsewhere moves on to the next suffix.
-    /// Best effort: a tab rename never fails because of its agents.
+    /// "-2", "-3"... Best effort: a tab rename never fails because of its agents.
     pub(super) fn rename_tab_agents(&mut self, ws_idx: usize, tab_idx: usize, label: &str) {
-        let base = agent_name_from_label(label);
         let Some(pane_ids) = self
             .state
             .workspaces
@@ -442,27 +440,36 @@ impl App {
         let agent_panes: Vec<String> = pane_ids
             .into_iter()
             .filter_map(|pane_id| self.agent_info(ws_idx, pane_id))
-            .filter(|agent| !agent.launch_pending)
             .map(|agent| agent.pane_id)
             .collect();
-        let mut suffix = 1;
         for pane_id in agent_panes {
-            let Some(base) = base.as_deref() else {
-                let _ = self.rename_agent_target(&pane_id, None);
-                continue;
+            self.rename_pane_agent(&pane_id, Some(label));
+        }
+    }
+
+    /// Names the agent running in a pane after a pane or tab label, in the
+    /// agent grammar ("Auth Fix!" -> "auth-fix"). A name taken by another
+    /// agent gets "-2", "-3"... No label clears the agent name; a label with
+    /// nothing usable (e.g. only digits) leaves it alone. Non-agent panes and
+    /// pending launches are skipped. Never fails the caller's rename.
+    pub(super) fn rename_pane_agent(&mut self, public_pane_id: &str, label: Option<&str>) {
+        let Some(label) = label else {
+            let _ = self.rename_agent_target(public_pane_id, None);
+            return;
+        };
+        let Some(base) = agent_name_from_label(label) else {
+            return;
+        };
+        for suffix in 1..=99 {
+            let candidate = if suffix == 1 {
+                base.clone()
+            } else {
+                let tail = format!("-{suffix}");
+                format!("{}{tail}", &base[..base.len().min(32 - tail.len())])
             };
-            while suffix <= 99 {
-                let candidate = if suffix == 1 {
-                    base.to_string()
-                } else {
-                    let tail = format!("-{suffix}");
-                    format!("{}{tail}", &base[..base.len().min(32 - tail.len())])
-                };
-                suffix += 1;
-                match self.rename_agent_target(&pane_id, Some(candidate)) {
-                    Err(AgentRenameError::DuplicateName { .. }) => continue,
-                    _ => break,
-                }
+            match self.rename_agent_target(public_pane_id, Some(candidate)) {
+                Err(AgentRenameError::DuplicateName { .. }) => continue,
+                _ => return,
             }
         }
     }
