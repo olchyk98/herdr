@@ -582,6 +582,8 @@ fn pane_cycle_last_and_agent_actions_resolve_to_stable_pane_ids() {
             state_labels: Vec::new(),
             tokens: Vec::new(),
             focused: true,
+            shell: false,
+            command: None,
         },
         ClientShellAgent {
             pane_id: "pane_2".into(),
@@ -598,6 +600,8 @@ fn pane_cycle_last_and_agent_actions_resolve_to_stable_pane_ids() {
             state_labels: Vec::new(),
             tokens: Vec::new(),
             focused: false,
+            shell: false,
+            command: None,
         },
     ];
     let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
@@ -672,6 +676,8 @@ fn agent_sidebar_honors_priority_symbols_tokens_and_stable_hits() {
             state_labels: Vec::new(),
             tokens: vec![("summary".into(), "review complete".into())],
             focused: true,
+            shell: false,
+            command: None,
         },
         ClientShellAgent {
             pane_id: "pane_2".into(),
@@ -688,6 +694,8 @@ fn agent_sidebar_honors_priority_symbols_tokens_and_stable_hits() {
             state_labels: vec![("blocked".into(), "needs input".into())],
             tokens: vec![("summary".into(), "waiting for Can".into())],
             focused: false,
+            shell: false,
+            command: None,
         },
     ];
     let mut config = Config::default();
@@ -811,6 +819,8 @@ fn muted_agent_sidebar_rows_do_not_stack_terminal_faint() {
         state_labels: Vec::new(),
         tokens: Vec::new(),
         focused: true,
+        shell: false,
+        command: None,
     }];
     let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
     state.set_snapshot(Box::new(projected));
@@ -878,6 +888,8 @@ fn active_agent_view_controls_sidebar_order_and_focus_indices() {
             state_labels: Vec::new(),
             tokens: Vec::new(),
             focused: true,
+            shell: false,
+            command: None,
         },
         ClientShellAgent {
             pane_id: "pane_2".into(),
@@ -894,6 +906,8 @@ fn active_agent_view_controls_sidebar_order_and_focus_indices() {
             state_labels: Vec::new(),
             tokens: Vec::new(),
             focused: false,
+            shell: false,
+            command: None,
         },
         ClientShellAgent {
             pane_id: "pane_3".into(),
@@ -910,6 +924,8 @@ fn active_agent_view_controls_sidebar_order_and_focus_indices() {
             state_labels: Vec::new(),
             tokens: Vec::new(),
             focused: false,
+            shell: false,
+            command: None,
         },
     ];
     projected.agent_view_label = Some("review".into());
@@ -984,6 +1000,8 @@ fn agent_sort_toggle_is_client_local_and_persists_per_endpoint() {
         state_labels: Vec::new(),
         tokens: Vec::new(),
         focused: true,
+        shell: false,
+        command: None,
     });
     let config =
         ClientShellConfig::from_config(&Config::default()).with_preferences_path(path.clone());
@@ -1549,6 +1567,8 @@ fn semantic_notifications_use_client_policy_and_stable_navigation_targets() {
         state_labels: Vec::new(),
         tokens: Vec::new(),
         focused: false,
+        shell: false,
+        command: None,
     });
     state.set_snapshot(Box::new(projected));
     state.set_pane_surface(surface());
@@ -1693,7 +1713,9 @@ fn next_agent_or_workspace_prefers_tabs_then_workspaces_then_agents() {
     };
     let mut projected = snapshot();
     projected.workspaces.truncate(1);
-    projected.tabs.retain(|tab| tab.workspace_id == projected.workspaces[0].workspace_id);
+    projected
+        .tabs
+        .retain(|tab| tab.workspace_id == projected.workspaces[0].workspace_id);
     projected.focused_workspace_id = Some(projected.workspaces[0].workspace_id.clone());
     assert_eq!(resolve(&projected), KeybindAction::NextAgent);
 
@@ -1714,4 +1736,91 @@ fn next_agent_or_workspace_prefers_tabs_then_workspaces_then_agents() {
         state.resolve_next_agent_or_workspace(KeybindAction::NextTab),
         KeybindAction::NextTab
     );
+}
+
+#[test]
+fn named_plain_panes_list_beside_agents_with_their_command() {
+    let shell = |pane_id: &str, name: &str, status: AgentStatus, command: &str| ClientShellAgent {
+        pane_id: pane_id.into(),
+        workspace_id: "ws_1".into(),
+        tab_id: "tab_1".into(),
+        name: Some(name.into()),
+        display_agent: None,
+        agent: None,
+        title: Some(name.into()),
+        terminal_title: None,
+        terminal_title_stripped: None,
+        agent_status: status,
+        state_change_seq: 1,
+        state_labels: Vec::new(),
+        tokens: Vec::new(),
+        focused: false,
+        shell: true,
+        command: Some(command.into()),
+    };
+    let mut projected = snapshot();
+    projected.agents = vec![
+        ClientShellAgent {
+            pane_id: "pane_1".into(),
+            workspace_id: "ws_1".into(),
+            tab_id: "tab_1".into(),
+            name: Some("reviewer".into()),
+            display_agent: None,
+            agent: Some("claude".into()),
+            title: None,
+            terminal_title: None,
+            terminal_title_stripped: None,
+            agent_status: AgentStatus::Idle,
+            state_change_seq: 1,
+            state_labels: Vec::new(),
+            tokens: Vec::new(),
+            focused: true,
+            shell: false,
+            command: None,
+        },
+        shell(
+            "pane_2",
+            "disk-copy",
+            AgentStatus::Working,
+            "dd if=/dev/zero",
+        ),
+        shell("pane_3", "logs", AgentStatus::Idle, "tail -f app.log"),
+    ];
+    let mut config = Config::default();
+    config.ui.status_indicators = crate::config::StatusIndicatorStyle::Symbols;
+    config.ui.sidebar.agents = toml::from_str(
+        r#"rows = [
+            ["state_icon", { token = "agent", bold = true }],
+            ["machine", { token = "workspace", bold = false }, "tab"],
+        ]"#,
+    )
+    .unwrap();
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&config));
+    state.set_snapshot(Box::new(projected));
+    state.set_pane_surface(surface());
+    let frame = state.compose(106, 30).expect("panes sidebar frame");
+    let body = state.hits.agent_body;
+    let rows = frame_rows(&frame);
+    let sidebar = (body.y.saturating_sub(2)..body.bottom().min(frame.height))
+        .map(|y| {
+            rows[y as usize]
+                .chars()
+                .skip(body.x as usize)
+                .take(body.width as usize)
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>();
+    eprintln!("{}", sidebar.join("\n"));
+    let text = sidebar.join("\n");
+
+    assert!(text.contains(" panes"), "{text}");
+    assert!(text.contains("reviewer"), "{text}");
+    assert!(text.contains("$ disk-copy"), "{text}");
+    assert!(text.contains("dd if=/dev/zero ·"), "{text}");
+    assert!(text.contains("$ logs"), "{text}");
+    assert!(
+        !text.contains("tail -f"),
+        "an idle, seen pane hides its last command: {text}"
+    );
+    assert_eq!(state.hits.agents.len(), 3);
 }

@@ -19,6 +19,7 @@ mod creation;
 mod custom_commands;
 mod git_refresh;
 mod ids;
+mod pane_jobs;
 mod popup;
 mod runtime;
 mod session;
@@ -143,6 +144,7 @@ pub struct App {
     startup_per_agent_delay: Duration,
     next_agent_resume_at: Option<Instant>,
     pub(crate) session_save_deadline: Option<Instant>,
+    pub(crate) last_pane_job_poll: Option<Instant>,
     pub(crate) session_save_thread: Option<std::thread::JoinHandle<()>>,
     session_writer: Arc<std::sync::Mutex<crate::persist::SessionWriter>>,
     pane_exit_checkpoint_pending: bool,
@@ -657,6 +659,7 @@ impl App {
             ),
             next_agent_resume_at: None,
             session_save_deadline: None,
+            last_pane_job_poll: None,
             session_save_thread: None,
             session_writer,
             pane_exit_checkpoint_pending: false,

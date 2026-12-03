@@ -113,7 +113,7 @@ pub(super) fn render_agent_panel_header(
         area.x,
         area.y + 1,
         area.width,
-        " agents",
+        " panes",
         Style::default()
             .fg(config.palette.overlay0)
             .add_modifier(Modifier::BOLD),
@@ -272,12 +272,29 @@ pub(super) fn agent_row(
     let tab_label = tab
         .filter(|tab| tab_count > 1 || tab.custom_label)
         .map(|tab| tab.label.as_str());
-    let agent_label = agent
-        .display_agent
-        .as_deref()
-        .or(agent.name.as_deref())
-        .or(agent.agent.as_deref())
-        .or(agent.title.as_deref());
+    // A named plain pane reads "$ name", and while its command runs (or
+    // ended unseen) the command leads the workspace line.
+    let shell_label = agent
+        .shell
+        .then(|| agent.name.as_deref().map(|name| format!("$ {name}")))
+        .flatten();
+    let agent_label = shell_label.as_deref().or_else(|| {
+        agent
+            .display_agent
+            .as_deref()
+            .or(agent.name.as_deref())
+            .or(agent.agent.as_deref())
+            .or(agent.title.as_deref())
+    });
+    let command_shown = agent.shell
+        && matches!(
+            agent.agent_status,
+            crate::api::schema::AgentStatus::Working | crate::api::schema::AgentStatus::Done
+        );
+    let workspace_label = match agent.command.as_deref().filter(|_| command_shown) {
+        Some(command) => format!("{command} · {}", workspace.label),
+        None => workspace.label.clone(),
+    };
     let labels = agent
         .state_labels
         .iter()
@@ -296,7 +313,7 @@ pub(super) fn agent_row(
         &config.agents,
         crate::ui::AgentTokenContext {
             machine,
-            workspace: &workspace.label,
+            workspace: &workspace_label,
             tab: tab_label,
             pane: agent
                 .title

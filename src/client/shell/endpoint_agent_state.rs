@@ -223,6 +223,8 @@ mod tests {
             state_labels: Vec::new(),
             tokens: Vec::new(),
             focused: true,
+            shell: false,
+            command: None,
         }
     }
 

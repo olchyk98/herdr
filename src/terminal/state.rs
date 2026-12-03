@@ -14,6 +14,18 @@ use crate::terminal::TerminalId;
 mod metadata;
 pub use metadata::{AgentMetadata, AgentMetadataReport, EffectivePresentation};
 
+/// A command running, or last run, in a plain (non-agent) pane: its process
+/// group, so a new command is told apart from the same one, and its text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShellJob {
+    pub process_group_id: u32,
+    pub command: String,
+    pub running: bool,
+    /// Bumped when the command starts and when it ends, from the same
+    /// counter as agent state changes, so clients can tell a new end apart.
+    pub state_change_seq: u64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct HookAuthority {
     pub source: String,
@@ -141,6 +153,8 @@ pub struct TerminalState {
     reported_resume_revision: u64,
     pub terminal_title: Option<String>,
     pub manual_label: Option<String>,
+    /// The last command run in a named plain pane, for the sidebar.
+    pub shell_job: Option<ShellJob>,
     pub agent_name: Option<String>,
     agent_name_owner: Option<AgentNameOwner>,
     managed_agent: Option<ManagedAgent>,
@@ -181,6 +195,7 @@ impl TerminalState {
             reported_resume_revision: 0,
             terminal_title: None,
             manual_label: None,
+            shell_job: None,
             agent_name: None,
             agent_name_owner: None,
             managed_agent: None,

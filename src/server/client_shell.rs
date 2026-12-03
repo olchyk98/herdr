@@ -25,7 +25,7 @@ pub(super) fn snapshot_with_completions(
     protocol::endpoint::EndpointAgentCompletions,
 ) {
     let snapshot = app.session_metadata_snapshot();
-    let completions = protocol::endpoint::EndpointAgentCompletions {
+    let mut completions = protocol::endpoint::EndpointAgentCompletions {
         boot_id: boot_id.to_owned(),
         revision,
         completions: snapshot
@@ -121,6 +121,39 @@ pub(super) fn snapshot_with_completions(
             }
         })
         .collect();
+    let shell_agents = snapshot
+        .panes
+        .iter()
+        .filter_map(|pane| {
+            let (workspace_index, pane_index) = app.parse_pane_id(&pane.pane_id)?;
+            let row = app.shell_pane_row(workspace_index, pane_index)?;
+            Some(protocol::ClientShellAgent {
+                pane_id: pane.pane_id.clone(),
+                workspace_id: pane.workspace_id.clone(),
+                tab_id: pane.tab_id.clone(),
+                name: Some(row.name.clone()),
+                display_agent: None,
+                agent: None,
+                title: Some(row.name),
+                terminal_title: pane.terminal_title.clone(),
+                terminal_title_stripped: pane.terminal_title_stripped.clone(),
+                agent_status: row.status,
+                state_change_seq: row.state_change_seq,
+                state_labels: Vec::new(),
+                tokens: Vec::new(),
+                focused: focused_pane_id.as_deref() == Some(pane.pane_id.as_str()),
+                shell: true,
+                command: row.command,
+            })
+            .map(|agent| (agent, row.completion_seq))
+        })
+        .collect::<Vec<_>>();
+    completions.completions.extend(
+        shell_agents
+            .iter()
+            .filter_map(|(agent, seq)| seq.map(|seq| (agent.pane_id.clone(), seq))),
+    );
+    let shell_agents = shell_agents.into_iter().map(|(agent, _)| agent);
     let panes = snapshot
         .panes
         .into_iter()
@@ -173,8 +206,11 @@ pub(super) fn snapshot_with_completions(
                 state_labels,
                 tokens,
                 focused,
+                shell: false,
+                command: None,
             }
         })
+        .chain(shell_agents)
         .collect();
 
     let agent_view_label = app

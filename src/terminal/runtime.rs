@@ -590,6 +590,10 @@ impl TerminalRuntime {
         self.0.foreground_cwd()
     }
 
+    pub fn foreground_job_group(&self) -> Option<u32> {
+        self.0.foreground_job_group()
+    }
+
     pub fn child_pid(&self) -> Option<u32> {
         self.0.child_pid()
     }

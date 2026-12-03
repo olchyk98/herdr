@@ -1083,6 +1083,12 @@ pub struct ClientShellAgent {
     pub state_labels: Vec<(String, String)>,
     pub tokens: Vec<(String, String)>,
     pub focused: bool,
+    /// A named plain pane (no agent), listed beside the agents.
+    #[serde(default)]
+    pub shell: bool,
+    /// The command a named plain pane runs, or ran and is not yet seen.
+    #[serde(default)]
+    pub command: Option<String>,
 }
 
 /// Origin-relative geometry for one pane in a rendered pane surface.

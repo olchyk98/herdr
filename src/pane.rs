@@ -3860,6 +3860,26 @@ impl PaneRuntime {
         }
     }
 
+    /// The process group in the pane's foreground, when it is not the pane's
+    /// own shell: a command the shell is running (`dd`, `bun dev`...). `None`
+    /// while the shell sits at its prompt or the pane has no process.
+    pub fn foreground_job_group(&self) -> Option<u32> {
+        #[cfg(unix)]
+        {
+            let pid = self.child_pid()?;
+            let foreground_pgid = self
+                .io
+                .foreground_process_group_id()
+                .or_else(|| crate::platform::foreground_process_group_id(pid))?;
+            (foreground_pgid != pid).then_some(foreground_pgid)
+        }
+
+        #[cfg(not(unix))]
+        {
+            None
+        }
+    }
+
     /// Get the current working directory of the process group controlling the pane PTY.
     pub fn foreground_cwd(&self) -> Option<std::path::PathBuf> {
         #[cfg(unix)]
