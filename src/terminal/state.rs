@@ -2363,19 +2363,16 @@ impl TerminalState {
         }) {
             return;
         }
+        // The name belongs to the pane's agent, not to one of its sessions:
+        // the same agent starting a new session (/clear, /resume, compaction)
+        // keeps it, and the name follows the new session. Only another kind
+        // of agent taking over the pane frees it.
         match self.agent_name_owner.as_mut() {
-            Some(owner)
-                if owner.agent_label != agent_label
-                    || owner
-                        .session_ref
-                        .as_ref()
-                        .zip(session_ref)
-                        .is_some_and(|(current, incoming)| current != incoming) =>
-            {
+            Some(owner) if owner.agent_label != agent_label => {
                 self.agent_name = None;
                 self.agent_name_owner = None;
             }
-            Some(owner) if owner.session_ref.is_none() && session_ref.is_some() => {
+            Some(owner) if session_ref.is_some() && owner.session_ref.as_ref() != session_ref => {
                 owner.session_ref = session_ref.cloned();
             }
             None => {
@@ -5309,7 +5306,7 @@ mod tests {
     }
 
     #[test]
-    fn pi_session_replacement_clears_the_previous_sessions_alias() {
+    fn pi_session_replacement_keeps_the_alias() {
         let mut terminal = test_terminal();
         terminal.set_detected_state(Some(Agent::Pi), AgentState::Idle);
         terminal
@@ -5333,6 +5330,33 @@ mod tests {
             )
             .expect("new should replace the session");
 
+        assert_eq!(terminal.agent_name.as_deref(), Some("reviewer"));
+    }
+
+    #[test]
+    fn claude_clear_keeps_the_pane_agents_name() {
+        let mut terminal = test_terminal();
+        terminal.set_detected_state(Some(Agent::Claude), AgentState::Idle);
+        let start = |terminal: &mut TerminalState, session: &str, source: &str| {
+            terminal
+                .set_agent_session_ref_for_session_start(
+                    "herdr:claude".into(),
+                    "claude".into(),
+                    crate::agent_resume::AgentSessionRef::id(session),
+                    None,
+                    Some(source.into()),
+                )
+                .expect("claude session start should be accepted");
+        };
+        start(&mut terminal, "claude-first", "startup");
+        terminal.set_agent_name("overlap-features".into());
+
+        start(&mut terminal, "claude-second", "clear");
+        start(&mut terminal, "claude-third", "resume");
+
+        assert_eq!(terminal.agent_name.as_deref(), Some("overlap-features"));
+
+        terminal.set_detected_state(Some(Agent::Codex), AgentState::Idle);
         assert!(terminal.agent_name.is_none());
     }
 
@@ -6032,7 +6056,7 @@ mod tests {
     }
 
     #[test]
-    fn accepted_same_kind_hook_owner_replacement_clears_the_alias() {
+    fn accepted_same_kind_hook_owner_replacement_keeps_the_alias() {
         let mut terminal = test_terminal();
         terminal.set_detected_state(Some(Agent::Pi), AgentState::Idle);
         anchor_full_lifecycle_session(
@@ -6071,7 +6095,7 @@ mod tests {
             )
             .expect("replacement hook should be accepted");
 
-        assert!(terminal.agent_name.is_none());
+        assert_eq!(terminal.agent_name.as_deref(), Some("reviewer"));
         assert_eq!(terminal.effective_known_agent(), Some(Agent::Pi));
     }
 
