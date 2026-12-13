@@ -56,7 +56,7 @@ pub(super) fn render_agent_panel(
     area: Rect,
     snapshot: &ClientShellSnapshot,
     config: &ClientShellConfig,
-    agent_scroll: &mut usize,
+    state: &mut super::render::ShellRenderState<'_>,
     hits: &mut ShellHitMap,
 ) {
     if !render_agent_panel_header(
@@ -72,7 +72,13 @@ pub(super) fn render_agent_panel(
     let (rows, pane_rows): (Vec<_>, Vec<_>) = agent_rows(snapshot, config, None)
         .into_iter()
         .partition(|row| !row.shell);
-    let panes_height = pane_section_height(&pane_rows, area.height, config);
+    let panes_height = if pane_rows.is_empty() {
+        0
+    } else if let Some(split) = state.sidebar_pane_split {
+        area.height - pane_divider_offset(area.height, split)
+    } else {
+        pane_section_height(&pane_rows, area.height, config)
+    };
     let area = Rect::new(
         area.x,
         area.y,
@@ -84,6 +90,7 @@ pub(super) fn render_agent_panel(
         Rect::new(area.x, area.bottom(), area.width, panes_height),
         &pane_rows,
         config,
+        state.named_pane_scroll,
         hits,
     );
     render_agent_list(
@@ -95,7 +102,7 @@ pub(super) fn render_agent_panel(
             .as_ref()
             .map(|_| " no matching agents"),
         config,
-        agent_scroll,
+        state.agent_scroll,
         hits,
         |row| row.rows.len(),
         |buffer, rect, row, hits| {
@@ -169,6 +176,12 @@ pub(super) fn render_agent_panel_header(
     true
 }
 
+// Reserve each header and, when space permits, at least one content line.
+pub(super) fn pane_divider_offset(height: u16, split: f32) -> u16 {
+    let min = 4.min(height / 2);
+    ((height as f32 * split).round() as u16).clamp(min, height - min)
+}
+
 fn pane_section_height(rows: &[AgentRow], available: u16, config: &ClientShellConfig) -> u16 {
     if rows.is_empty() {
         return 0;
@@ -186,8 +199,13 @@ fn render_pane_section(
     area: Rect,
     rows: &[AgentRow],
     config: &ClientShellConfig,
+    scroll: &mut usize,
     hits: &mut ShellHitMap,
 ) {
+    if rows.is_empty() {
+        *scroll = 0;
+        return;
+    }
     if area.height < 2 {
         return;
     }
@@ -209,9 +227,29 @@ fn render_pane_section(
             .fg(config.palette.overlay0)
             .add_modifier(Modifier::BOLD),
     );
-    let mut y = area.y.saturating_add(3);
-    for row in rows {
-        let height = row.rows.len().max(1) as u16;
+    hits.sidebar_pane_divider = Rect::new(area.x, area.y, area.width, 1);
+    let body = Rect::new(
+        area.x,
+        area.y.saturating_add(3),
+        area.width,
+        area.height.saturating_sub(3),
+    );
+    hits.named_pane_body = body;
+    if body.is_empty() {
+        return;
+    }
+    let heights: Vec<_> = rows
+        .iter()
+        .map(|row| row.rows.len().max(1) as u16)
+        .collect();
+    let mut gaps = vec![config.agents.row_gap; rows.len()];
+    gaps[rows.len() - 1] = 0;
+    let metrics = super::scroll::list_scroll_metrics(&heights, &gaps, body.height, *scroll);
+    hits.named_pane_max_scroll = metrics.max_offset_from_bottom;
+    *scroll = (*scroll).min(hits.named_pane_max_scroll);
+    let mut y = body.y;
+    for (row, height) in rows.iter().zip(heights).skip(*scroll) {
+        let height = height.min(body.height);
         if y.saturating_add(height) > area.bottom() {
             break;
         }

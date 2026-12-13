@@ -1815,10 +1815,39 @@ fn named_plain_panes_list_in_their_own_section_below_agents() {
     );
     assert_eq!(state.hits.agents.len(), 3);
 
+    let upper = state.hits.sidebar_section_divider;
+    let lower = state.hits.sidebar_pane_divider;
+    let event = |kind, row| {
+        RawInputEvent::Mouse(crossterm::event::MouseEvent {
+            kind,
+            column: lower.x + 2,
+            row,
+            modifiers: KeyModifiers::empty(),
+        })
+    };
+    let target = lower.y + 2;
+    state.handle_raw_events(vec![event(
+        MouseEventKind::Down(MouseButton::Left),
+        lower.y,
+    )]);
+    let drag =
+        state.handle_raw_events(vec![event(MouseEventKind::Drag(MouseButton::Left), target)]);
+    assert!(drag.repaint && !drag.resize);
+    sidebar_detail_text(&mut state);
+    assert_eq!(state.hits.sidebar_section_divider, upper);
+    assert_eq!(state.hits.sidebar_pane_divider.y, target);
+    state.handle_raw_events(vec![event(MouseEventKind::Up(MouseButton::Left), target)]);
+    assert!(state.chrome_drag.is_none());
+    let wheel = state.handle_raw_events(vec![event(MouseEventKind::ScrollDown, target + 3)]);
+    assert!(wheel.repaint);
+    assert!(sidebar_detail_text(&mut state).contains("$ logs"));
+    assert_eq!(state.agent_scroll, 0);
+
     projected.agents.retain(|agent| !agent.shell);
     state.set_snapshot(Box::new(projected));
     let text = sidebar_detail_text(&mut state);
     assert!(text.contains(" agents"), "{text}");
+    assert!(state.hits.sidebar_pane_divider.is_empty());
     assert!(
         !text.contains(" panes"),
         "no named panes, no panes section: {text}"

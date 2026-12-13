@@ -430,14 +430,7 @@ pub(crate) fn render_sidebar(
         }
     }
 
-    super::render_agent_panel(
-        buffer,
-        detail_area,
-        snapshot,
-        config,
-        state.agent_scroll,
-        hits,
-    );
+    super::render_agent_panel(buffer, detail_area, snapshot, config, state, hits);
 
     hits.sidebar_toggle = Rect::new(
         area.right().saturating_sub(2),

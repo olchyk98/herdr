@@ -35,6 +35,21 @@ impl ClientShellState {
         }
     }
 
+    fn set_sidebar_panes_from_row(&mut self, row: u16, outcome: &mut ClientShellInput) {
+        let top = self.hits.sidebar_section_divider.y;
+        let height = self.hits.sidebar_divider.bottom().saturating_sub(top);
+        if self.hits.sidebar_pane_divider.is_empty() || height == 0 {
+            return;
+        }
+        let offset = row.saturating_sub(top).min(height);
+        let split = offset as f32 / height as f32;
+        let offset = super::agent_sidebar::pane_divider_offset(height, split);
+        if top + offset != self.hits.sidebar_pane_divider.y {
+            self.sidebar_pane_split = Some(offset as f32 / height as f32);
+            outcome.repaint = true;
+        }
+    }
+
     fn pane_scrollbar_offset(
         hit: &PaneHit,
         row: u16,
@@ -1026,6 +1041,10 @@ impl ClientShellState {
                     self.set_sidebar_width_from_column(mouse.column, outcome);
                     return;
                 }
+                Some(ClientChromeDrag::SidebarPanes) => {
+                    self.set_sidebar_panes_from_row(mouse.row, outcome);
+                    return;
+                }
                 Some(ClientChromeDrag::SidebarSection) => {
                     self.set_sidebar_section_from_row(mouse.row, outcome);
                     return;
@@ -1357,7 +1376,9 @@ impl ClientShellState {
                             );
                         }
                     }
-                    ClientChromeDrag::SidebarWidth | ClientChromeDrag::SidebarSection => {
+                    ClientChromeDrag::SidebarWidth
+                    | ClientChromeDrag::SidebarSection
+                    | ClientChromeDrag::SidebarPanes => {
                         self.persist_chrome_preferences(outcome);
                     }
                     ClientChromeDrag::WorkspaceScrollbar { .. }
@@ -1895,6 +1916,21 @@ impl ClientShellState {
                     outcome,
                 );
             }
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+                if super::contains(self.hits.named_pane_body, point) =>
+            {
+                let next = if mouse.kind == MouseEventKind::ScrollUp {
+                    self.named_pane_scroll.saturating_sub(1)
+                } else {
+                    self.named_pane_scroll
+                        .saturating_add(1)
+                        .min(self.hits.named_pane_max_scroll)
+                };
+                if self.named_pane_scroll != next {
+                    self.named_pane_scroll = next;
+                    outcome.repaint = true;
+                }
+            }
             MouseEventKind::ScrollUp if super::contains(self.hits.agent_body, point) => {
                 let next = self.agent_scroll.saturating_sub(1);
                 if next != self.agent_scroll {
@@ -1967,6 +2003,10 @@ impl ClientShellState {
                         self.chrome_drag = Some(ClientChromeDrag::SidebarWidth);
                         self.set_sidebar_width_from_column(mouse.column, outcome);
                     }
+                    return;
+                }
+                if super::contains(self.hits.sidebar_pane_divider, point) {
+                    self.chrome_drag = Some(ClientChromeDrag::SidebarPanes);
                     return;
                 }
                 if super::contains(self.hits.sidebar_section_divider, point) {

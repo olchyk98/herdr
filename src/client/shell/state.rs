@@ -102,6 +102,9 @@ pub(super) struct ShellHitMap {
     pub(super) agent_sort_toggle: Rect,
     pub(super) sidebar_divider: Rect,
     pub(super) sidebar_section_divider: Rect,
+    pub(super) sidebar_pane_divider: Rect,
+    pub(super) named_pane_body: Rect,
+    pub(super) named_pane_max_scroll: usize,
     pub(super) sidebar_toggle: Rect,
     pub(super) new_workspace: Rect,
     pub(super) new_tab: Rect,
@@ -189,6 +192,7 @@ pub(super) struct ClientTabPress {
 pub(super) enum ClientChromeDrag {
     SidebarWidth,
     SidebarSection,
+    SidebarPanes,
     WorkspaceScrollbar {
         grab_row_offset: u16,
     },
@@ -874,6 +878,8 @@ pub(crate) struct ClientShellState {
     pub(super) sidebar_width: u16,
     pub(super) sidebar_width_manual: bool,
     pub(super) sidebar_section_split: f32,
+    pub(super) sidebar_pane_split: Option<f32>,
+    pub(super) named_pane_scroll: usize,
     pub(super) sidebar_section_split_manual: bool,
     pub(super) agent_panel_sort_manual: bool,
     pub(super) last_sidebar_divider_click: Option<std::time::Instant>,
@@ -1049,6 +1055,10 @@ impl ClientShellState {
             sidebar_width,
             sidebar_width_manual: preferences.sidebar_width.is_some(),
             sidebar_section_split,
+            sidebar_pane_split: preferences
+                .sidebar_pane_split
+                .filter(|r| (0.0..=1.0).contains(r)),
+            named_pane_scroll: 0,
             sidebar_section_split_manual: preferences.sidebar_section_split.is_some(),
             agent_panel_sort_manual: preferences.agent_panel_sort.is_some(),
             last_sidebar_divider_click: None,

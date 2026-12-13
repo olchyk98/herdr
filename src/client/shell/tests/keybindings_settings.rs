@@ -195,6 +195,7 @@ fn manual_client_chrome_preferences_round_trip_per_endpoint() {
     let mut state = ClientShellState::new(config);
     state.sidebar_width = 31;
     state.sidebar_width_manual = true;
+    state.sidebar_pane_split = Some(0.35);
     state.sidebar_section_split = 0.7;
     state.sidebar_section_split_manual = true;
     state.sidebar_collapsed = true;
@@ -219,6 +220,7 @@ fn manual_client_chrome_preferences_round_trip_per_endpoint() {
     let reloaded = ClientShellState::new(reloaded_config);
     assert_eq!(reloaded.sidebar_width, 31);
     assert!(reloaded.sidebar_width_manual);
+    assert_eq!(reloaded.sidebar_pane_split, Some(0.35));
     assert_eq!(reloaded.sidebar_section_split, 0.7);
     assert!(reloaded.sidebar_section_split_manual);
     assert!(reloaded.sidebar_collapsed);
