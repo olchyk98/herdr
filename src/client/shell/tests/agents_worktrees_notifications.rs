@@ -1739,7 +1739,7 @@ fn next_agent_or_workspace_prefers_tabs_then_workspaces_then_agents() {
 }
 
 #[test]
-fn named_plain_panes_list_beside_agents_with_their_command() {
+fn named_plain_panes_list_in_their_own_section_below_agents() {
     let shell = |pane_id: &str, name: &str, status: AgentStatus, command: &str| ClientShellAgent {
         pane_id: pane_id.into(),
         workspace_id: "ws_1".into(),
@@ -1796,26 +1796,17 @@ fn named_plain_panes_list_beside_agents_with_their_command() {
     )
     .unwrap();
     let mut state = ClientShellState::new(ClientShellConfig::from_config(&config));
-    state.set_snapshot(Box::new(projected));
+    state.set_snapshot(Box::new(projected.clone()));
     state.set_pane_surface(surface());
-    let frame = state.compose(106, 30).expect("panes sidebar frame");
-    let body = state.hits.agent_body;
-    let rows = frame_rows(&frame);
-    let sidebar = (body.y.saturating_sub(2)..body.bottom().min(frame.height))
-        .map(|y| {
-            rows[y as usize]
-                .chars()
-                .skip(body.x as usize)
-                .take(body.width as usize)
-                .collect::<String>()
-        })
-        .collect::<Vec<_>>();
-    eprintln!("{}", sidebar.join("\n"));
-    let text = sidebar.join("\n");
+    let text = sidebar_detail_text(&mut state);
 
-    assert!(text.contains(" panes"), "{text}");
-    assert!(text.contains("reviewer"), "{text}");
-    assert!(text.contains("$ disk-copy"), "{text}");
+    let agents_header = text.find(" agents").expect(&text);
+    let reviewer = text.find("reviewer").expect(&text);
+    let panes_header = text.find(" panes").expect(&text);
+    let disk_copy = text.find("$ disk-copy").expect(&text);
+    assert!(agents_header < reviewer, "{text}");
+    assert!(reviewer < panes_header, "{text}");
+    assert!(panes_header < disk_copy, "{text}");
     assert!(text.contains("dd if=/dev/zero ·"), "{text}");
     assert!(text.contains("$ logs"), "{text}");
     assert!(
@@ -1823,6 +1814,15 @@ fn named_plain_panes_list_beside_agents_with_their_command() {
         "an idle, seen pane hides its last command: {text}"
     );
     assert_eq!(state.hits.agents.len(), 3);
+
+    projected.agents.retain(|agent| !agent.shell);
+    state.set_snapshot(Box::new(projected));
+    let text = sidebar_detail_text(&mut state);
+    assert!(text.contains(" agents"), "{text}");
+    assert!(
+        !text.contains(" panes"),
+        "no named panes, no panes section: {text}"
+    );
 }
 
 fn sidebar_detail_text(state: &mut ClientShellState) -> String {

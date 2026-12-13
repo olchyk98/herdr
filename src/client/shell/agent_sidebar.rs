@@ -14,6 +14,7 @@ pub(super) struct AgentRow {
     pub(super) pane_id: String,
     pub(super) status: crate::api::schema::AgentStatus,
     pub(super) focused: bool,
+    pub(super) shell: bool,
     pub(super) rows: Vec<Vec<crate::ui::ResolvedToken>>,
 }
 
@@ -43,6 +44,7 @@ pub(super) fn ordered_agent_pane_ids(
             )
         });
     }
+    agents.sort_by_key(|agent| agent.shell);
     agents
         .into_iter()
         .map(|agent| agent.pane_id.clone())
@@ -67,7 +69,23 @@ pub(super) fn render_agent_panel(
         return;
     }
 
-    let rows = agent_rows(snapshot, config, None);
+    let (rows, pane_rows): (Vec<_>, Vec<_>) = agent_rows(snapshot, config, None)
+        .into_iter()
+        .partition(|row| !row.shell);
+    let panes_height = pane_section_height(&pane_rows, area.height, config);
+    let area = Rect::new(
+        area.x,
+        area.y,
+        area.width,
+        area.height.saturating_sub(panes_height),
+    );
+    render_pane_section(
+        buffer,
+        Rect::new(area.x, area.bottom(), area.width, panes_height),
+        &pane_rows,
+        config,
+        hits,
+    );
     render_agent_list(
         buffer,
         area,
@@ -113,7 +131,7 @@ pub(super) fn render_agent_panel_header(
         area.x,
         area.y + 1,
         area.width,
-        " panes",
+        " agents",
         Style::default()
             .fg(config.palette.overlay0)
             .add_modifier(Modifier::BOLD),
@@ -149,6 +167,59 @@ pub(super) fn render_agent_panel_header(
             .add_modifier(Modifier::BOLD),
     );
     true
+}
+
+fn pane_section_height(rows: &[AgentRow], available: u16, config: &ClientShellConfig) -> u16 {
+    if rows.is_empty() {
+        return 0;
+    }
+    let content = rows
+        .iter()
+        .map(|row| row.rows.len().max(1) + config.agents.row_gap as usize)
+        .sum::<usize>()
+        .saturating_sub(config.agents.row_gap as usize);
+    (content + 3).min((available / 2) as usize) as u16
+}
+
+fn render_pane_section(
+    buffer: &mut Buffer,
+    area: Rect,
+    rows: &[AgentRow],
+    config: &ClientShellConfig,
+    hits: &mut ShellHitMap,
+) {
+    if area.height < 2 {
+        return;
+    }
+    put_text(
+        buffer,
+        area.x,
+        area.y,
+        area.width,
+        &"─".repeat(area.width as usize),
+        Style::default().fg(config.palette.surface_dim),
+    );
+    put_text(
+        buffer,
+        area.x,
+        area.y + 1,
+        area.width,
+        " panes",
+        Style::default()
+            .fg(config.palette.overlay0)
+            .add_modifier(Modifier::BOLD),
+    );
+    let mut y = area.y.saturating_add(3);
+    for row in rows {
+        let height = row.rows.len().max(1) as u16;
+        if y.saturating_add(height) > area.bottom() {
+            break;
+        }
+        let rect = Rect::new(area.x, y, area.width, height);
+        hits.agents.push((rect, row.pane_id.clone()));
+        render_agent_row(buffer, rect, row, config);
+        y = y.saturating_add(height + config.agents.row_gap);
+    }
 }
 
 pub(super) fn render_agent_list<T>(
@@ -335,6 +406,7 @@ pub(super) fn agent_row(
         pane_id: agent.pane_id.clone(),
         status: agent.agent_status,
         focused: agent.focused,
+        shell: agent.shell,
         rows,
     })
 }
