@@ -3571,6 +3571,12 @@ mod tests {
         let source_public = app.public_pane_id(0, source).unwrap();
         let target_public = app.public_pane_id(1, target).unwrap();
 
+        let id = app.state.workspaces[0].terminal_id(source).unwrap().clone();
+        app.state
+            .terminals
+            .get_mut(&id)
+            .unwrap()
+            .set_manual_label("My pane".into());
         toggle_mark(&mut app, &target_public);
         swap_with_marked(&mut app, &source_public);
 
@@ -3584,6 +3590,11 @@ mod tests {
         );
         assert!(app.public_pane_id(0, target).is_some());
         assert!(app.public_pane_id(1, source).is_some());
+        assert_eq!(
+            app.pane_info(1, source).unwrap().label.as_deref(),
+            Some("My pane")
+        );
+        assert_eq!(app.pane_info(0, target).unwrap().label, None);
         assert!(app.public_pane_id(0, source).is_none());
     }
 

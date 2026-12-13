@@ -1824,3 +1824,110 @@ fn named_plain_panes_list_beside_agents_with_their_command() {
     );
     assert_eq!(state.hits.agents.len(), 3);
 }
+
+fn sidebar_detail_text(state: &mut ClientShellState) -> String {
+    let frame = state.compose(106, 30).expect("sidebar frame");
+    let body = state.hits.agent_body;
+    let rows = frame_rows(&frame);
+    (body.y.saturating_sub(2)..frame.height)
+        .map(|y| {
+            rows[y as usize]
+                .chars()
+                .skip(body.x as usize)
+                .take(body.width as usize)
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn manual_pane_name_survives_agent_transitions_and_reconnect() {
+    let mut config = Config::default();
+    config.ui.sidebar.agents = toml::from_str(
+        r#"rows = [
+            ["state_icon", { token = "agent", bold = true }],
+            ["machine", { token = "workspace", bold = false }, "tab"],
+        ]"#,
+    )
+    .unwrap();
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&config));
+    let mut projected = snapshot();
+    projected.panes[0].label = Some("API #42".into());
+    projected.agents.push(ClientShellAgent {
+        pane_id: "pane_1".into(),
+        workspace_id: "ws_1".into(),
+        tab_id: "tab_1".into(),
+        name: Some("API #42".into()),
+        display_agent: None,
+        agent: None,
+        title: Some("API #42".into()),
+        terminal_title: None,
+        terminal_title_stripped: None,
+        agent_status: AgentStatus::Idle,
+        state_change_seq: 1,
+        state_labels: Vec::new(),
+        tokens: Vec::new(),
+        focused: true,
+        shell: true,
+        command: None,
+    });
+    let render = |state: &mut ClientShellState, snapshot: &mut ClientShellSnapshot| {
+        snapshot.revision += 1;
+        state.set_snapshot(Box::new(snapshot.clone()));
+        state.set_pane_surface(surface());
+        sidebar_detail_text(state)
+    };
+    let text = render(&mut state, &mut projected);
+    assert!(text.contains("$ API #42"), "{text}");
+
+    let agent = &mut projected.agents[0];
+    agent.shell = false;
+    agent.name = None;
+    agent.title = None;
+    agent.agent = Some("codex".into());
+    let text = render(&mut state, &mut projected);
+    assert!(
+        text.contains("API #42") && !text.contains("codex"),
+        "{text}"
+    );
+
+    projected.tabs[0].custom_label = true;
+    projected.tabs[0].label = "New tab".into();
+    projected.agents[0].name = Some("new-tab-2".into());
+    projected.agents[0].display_agent = Some("Busy".into());
+    projected.agents[0].title = Some("Prompt".into());
+    projected.agents[0].terminal_title = Some("Terminal".into());
+    projected.agents[0].agent = Some("claude".into());
+    projected.panes[0].label = Some("My Job!".into());
+    let text = render(&mut state, &mut projected);
+    assert!(text.contains("My Job!") && !text.contains("Busy"), "{text}");
+    state = ClientShellState::new(ClientShellConfig::from_config(&config));
+    let text = render(&mut state, &mut projected);
+    assert!(text.contains("My Job!"), "{text}");
+
+    let mut tokens = Config::default();
+    tokens.ui.sidebar.agents = toml::from_str(r#"rows = [["pane"]]"#).unwrap();
+    let mut pane_view = ClientShellState::new(ClientShellConfig::from_config(&tokens));
+    let text = render(&mut pane_view, &mut projected);
+    assert!(
+        text.contains("My Job!") && !text.contains("Prompt"),
+        "{text}"
+    );
+    projected.panes[0].label = None;
+    assert!(render(&mut pane_view, &mut projected).contains("Prompt"));
+    assert!(render(&mut state, &mut projected).contains("Busy"));
+
+    let agent = &projected.agents[0];
+    for label in [
+        "123",
+        "Тест #42",
+        "API / API!",
+        "A longer name than the thirty-two character CLI limit",
+    ] {
+        assert_eq!(
+            super::super::agent_sidebar::sidebar_label(Some(label), agent),
+            Some(label)
+        );
+    }
+}

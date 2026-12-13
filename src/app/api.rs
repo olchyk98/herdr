@@ -2302,6 +2302,7 @@ mod tests {
             .expect("test terminal should exist");
         terminal.respawn_shell_on_exit = true;
         terminal.set_agent_name("codex".into());
+        terminal.set_manual_label("My shell".into());
         terminal.set_persisted_agent_session(crate::agent_resume::PersistedAgentSession {
             source: "herdr:codex".into(),
             agent: "codex".into(),
@@ -2326,6 +2327,7 @@ mod tests {
         assert!(!terminal.respawn_shell_on_exit);
         assert!(terminal.persisted_agent_session.is_none());
         assert!(terminal.agent_name.is_none());
+        assert_eq!(terminal.manual_label.as_deref(), Some("My shell"));
 
         for (_, runtime) in app.terminal_runtimes.drain() {
             runtime.shutdown();

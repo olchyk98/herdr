@@ -245,6 +245,19 @@ pub(super) fn agent_rows(
         .collect()
 }
 
+// A user label belongs to the terminal across agent changes. Agent names
+// are separate CLI identifiers and can be normalized, suffixed or released.
+pub(super) fn sidebar_label<'a>(
+    manual: Option<&'a str>,
+    agent: &'a crate::protocol::ClientShellAgent,
+) -> Option<&'a str> {
+    manual
+        .or(agent.display_agent.as_deref())
+        .or(agent.name.as_deref())
+        .or(agent.agent.as_deref())
+        .or(agent.title.as_deref())
+}
+
 pub(super) fn agent_row(
     snapshot: &ClientShellSnapshot,
     pane_id: &str,
@@ -274,18 +287,12 @@ pub(super) fn agent_row(
         .map(|tab| tab.label.as_str());
     // A named plain pane reads "$ name", and while its command runs (or
     // ended unseen) the command leads the workspace line.
-    let shell_label = agent
-        .shell
-        .then(|| agent.name.as_deref().map(|name| format!("$ {name}")))
-        .flatten();
-    let agent_label = shell_label.as_deref().or_else(|| {
-        agent
-            .display_agent
-            .as_deref()
-            .or(agent.name.as_deref())
-            .or(agent.agent.as_deref())
-            .or(agent.title.as_deref())
-    });
+    let manual = pane.and_then(|pane| pane.label.as_deref());
+    let label = sidebar_label(manual, agent);
+    let shell_label = label
+        .filter(|_| agent.shell)
+        .map(|name| format!("$ {name}"));
+    let agent_label = shell_label.as_deref().or(label);
     let command_shown = agent.shell
         && matches!(
             agent.agent_status,
@@ -315,10 +322,7 @@ pub(super) fn agent_row(
             machine,
             workspace: &workspace_label,
             tab: tab_label,
-            pane: agent
-                .title
-                .as_deref()
-                .or_else(|| pane.and_then(|pane| pane.label.as_deref())),
+            pane: manual.or(agent.title.as_deref()),
             agent_label,
             terminal_title: agent.terminal_title.as_deref(),
             terminal_title_stripped: agent.terminal_title_stripped.as_deref(),

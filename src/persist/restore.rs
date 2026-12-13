@@ -1543,7 +1543,7 @@ mod tests {
                         0,
                         super::super::snapshot::PaneSnapshot {
                             cwd,
-                            label: Some("reviewer".into()),
+                            label: Some("Review API!".into()),
                             agent_name: Some("reviewer".into()),
                             managed_agent_kind: Some("opencode".into()),
                             agent_session: Some(super::super::snapshot::PaneAgentSessionSnapshot {
@@ -1593,7 +1593,7 @@ mod tests {
             "agent sessions should not use native restore lifecycle when resume_agents_on_restore is disabled"
         );
         assert_eq!(terminal.agent_name, None);
-        assert_eq!(terminal.manual_label.as_deref(), Some("reviewer"));
+        assert_eq!(terminal.manual_label.as_deref(), Some("Review API!"));
         let session = terminal
             .persisted_agent_session
             .as_ref()
@@ -1859,7 +1859,7 @@ mod tests {
                         0,
                         super::super::snapshot::PaneSnapshot {
                             cwd,
-                            label: None,
+                            label: Some("Build #42".into()),
                             agent_name: None,
                             managed_agent_kind: None,
                             agent_session: Some(super::super::snapshot::PaneAgentSessionSnapshot {
@@ -1884,6 +1884,9 @@ mod tests {
             sidebar_section_split: None,
             collapsed_space_keys: Default::default(),
         };
+        let snapshot =
+            super::super::snapshot::parse_snapshot(&serde_json::to_string(&snapshot).unwrap())
+                .unwrap();
         let (events, _event_rx) = mpsc::channel(4);
 
         let (_workspaces, terminals, runtimes) = restore(
@@ -1904,6 +1907,7 @@ mod tests {
             .values()
             .next()
             .expect("native agent restore should create terminal state");
+        assert_eq!(terminal.manual_label.as_deref(), Some("Build #42"));
         assert!(
             terminal.pending_agent_resume_plan.is_some(),
             "restored native agent panes should defer resume until client terminal context is known"
@@ -1932,6 +1936,7 @@ mod tests {
             .values()
             .next()
             .expect("handoff restore should create terminal state");
+        assert_eq!(handoff_terminal.manual_label.as_deref(), Some("Build #42"));
         assert!(
             handoff_terminal.pending_agent_resume_plan.is_some(),
             "handoff restore should preserve pending native agent resume intent"

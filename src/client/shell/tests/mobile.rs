@@ -188,6 +188,7 @@ fn mobile_shell_controls_remain_clickable_when_pane_mouse_capture_is_disabled() 
 fn mobile_header_and_switcher_render_released_sections_and_stable_targets() {
     let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
     let mut projected = snapshot();
+    projected.panes[0].label = Some("My Pane".into());
     projected.agents.push(ClientShellAgent {
         pane_id: "pane_1".into(),
         workspace_id: "ws_1".into(),
@@ -256,6 +257,7 @@ fn mobile_header_and_switcher_render_released_sections_and_stable_targets() {
         "switch",
         "close",
         "agents",
+        "My Pane",
         "spaces",
         "+ new workspace",
         "tabs",

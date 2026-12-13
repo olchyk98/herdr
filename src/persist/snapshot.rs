@@ -614,8 +614,14 @@ mod tests {
                 std::time::Duration::from_secs(1),
             );
 
+        state
+            .terminals
+            .get_mut(&terminal_id)
+            .unwrap()
+            .set_manual_label("Review API!".into());
         let pending = capture_from_state(&state);
         let pending_pane = &pending.workspaces[0].tabs[0].panes[&root.raw()];
+        assert_eq!(pending_pane.label.as_deref(), Some("Review API!"));
         assert_eq!(pending_pane.agent_name, None);
         assert_eq!(pending_pane.managed_agent_kind, None);
 
@@ -627,6 +633,7 @@ mod tests {
         assert!(terminal.reconcile_managed_agent_at(now, false));
         let active = capture_from_state(&state);
         let active_pane = &active.workspaces[0].tabs[0].panes[&root.raw()];
+        assert_eq!(active_pane.label.as_deref(), Some("Review API!"));
         assert_eq!(active_pane.agent_name.as_deref(), Some("reviewer"));
         assert_eq!(active_pane.managed_agent_kind.as_deref(), Some("pi"));
     }
