@@ -452,7 +452,7 @@ impl HeadlessServer {
                         target,
                         client.cell_size,
                         &client.shell_graphics_delivery,
-                        client_id,
+                        self.native_graphics.is_pending(client_id),
                     )
                 else {
                     fallback!("graphics_geometry");

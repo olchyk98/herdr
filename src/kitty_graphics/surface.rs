@@ -578,7 +578,7 @@ pub(crate) fn collect_scene(
     popup_content_size: Option<(u16, u16)>,
     cell_size: HostCellSize,
     delivered: &DeliveryCache,
-    _client_id: u64,
+    upload_pending: bool,
 ) -> (SurfaceGraphicsScene, DeliveryCache, SourceFiles) {
     if !cell_size.is_known() {
         return (
@@ -645,6 +645,9 @@ pub(crate) fn collect_scene(
         surface,
         cell_size,
         &delivered_terminal_images,
+        // Pending clients can only hold their previous scene or retire it on
+        // geometry changes. Compare descriptors now, copy fresh pixels on ACK.
+        upload_pending,
     );
 
     if let (Some(popup), Some((width, height)), Some((_, target))) = (
@@ -662,7 +665,10 @@ pub(crate) fn collect_scene(
                     },
                     descriptor,
                 );
-                !descriptor.source_file && !delivered.assets.contains(&key) && requested.insert(key)
+                !upload_pending
+                    && !descriptor.source_file
+                    && !delivered.assets.contains(&key)
+                    && requested.insert(key)
             }) {
                 host_placements.push(HostPlacement {
                     raw_data: None,
@@ -705,7 +711,7 @@ pub(crate) fn collect_scene(
             continue;
         };
         let asset = asset_key(source, &placement.placement);
-        if !delivered.assets.contains(&asset) {
+        if !upload_pending && !delivered.assets.contains(&asset) {
             if let Some(file) = placement.placement.source_file.take() {
                 sources.entry(asset.clone()).or_insert(file);
                 asset_data.entry(asset.clone()).or_default();

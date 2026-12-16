@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::kitty_graphics::surface::NATIVE_TRANSFER_BIT as NATIVE_BIT;
-const MAX_FILE: usize = 16 * 1024 * 1024;
+const MAX_FILE: usize = crate::pane_graphics_files::MAX_DECODED_FRAME_BYTES;
 const MAX_BYTES: usize = 64 * 1024 * 1024;
 const DELIVERY_TIMEOUT: Duration = Duration::from_secs(5);
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(3);
@@ -194,7 +194,7 @@ impl NativeGraphics {
         let export = if let Some(source) = sources.get(&asset.key) {
             Arc::clone(source)
         } else {
-            Arc::new(self.store.export(&asset.data).ok()?)
+            Arc::new(self.store.export_decoded_frame(&asset.data).ok()?)
         };
         let transfer_id = NATIVE_BIT | self.next_transfer;
         self.next_transfer += 1;
@@ -535,6 +535,25 @@ mod tests {
         a.data.resize(MAX_FILE + 1, 0);
         a.key.data_len = a.data.len() as u64;
         assert!(!eligible(&a, &SourceFiles::default()));
+    }
+
+    #[test]
+    fn large_retina_frame_uses_native_transfer() {
+        let mut a = asset();
+        a.key.image_width = 2625;
+        a.key.image_height = 1650;
+        a.key.data_len = 2625 * 1650 * 4;
+        a.data.resize(a.key.data_len as usize, 0);
+        let mut scene = SurfaceGraphicsScene {
+            assets: vec![a],
+            ..Default::default()
+        };
+        let mut state = NativeGraphics::default();
+        let (pending, _) = state
+            .prepare(7, "retina", &mut scene, &DeliveryCache::default())
+            .expect("decoded frames above 16 MiB should stay off the inline path");
+        assert_eq!(pending.export.len(), 2625 * 1650 * 4);
+        assert!(scene.assets.is_empty());
     }
 
     #[test]

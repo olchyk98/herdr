@@ -8,6 +8,7 @@ repository = "https://github.com/herdrdev/herdr"
 publish = false
 
 [dependencies]
+foldhash = "0.2"
 base64 = "0.22.1"
 libc = "0.2"
 png = "0.17"

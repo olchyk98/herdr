@@ -192,6 +192,27 @@ fn assert_native_disabled(server: &mut HeadlessServer, id: u64) {
 }
 
 #[test]
+fn pending_frame_detects_new_pixels_without_copying_the_payload() {
+    let mut server = test_headless_server();
+    let (_control, _render) = add_client(&mut server, 7);
+    let (_path, transfer, image) = prepare_and_commit(&mut server, 7);
+    let mut next = scene_for(1, 456);
+    next.assets.clear();
+    assert!(server.native_graphics.can_hold(7, &next));
+    assert!(server
+        .prepare_native_scene(
+            7,
+            &mut next,
+            &mut DeliveryCache::default(),
+            &mut Default::default(),
+        )
+        .is_none());
+    assert_eq!(next.placements, scene().placements);
+    assert!(native_started(&mut server, 7, transfer, image));
+    assert!(native_result(&mut server, 7, transfer, image, true));
+}
+
+#[test]
 fn native_tokens_require_started_and_old_api_tokens_are_ignored() {
     let mut server = test_headless_server();
     let (_control, _render) = add_client(&mut server, 7);
