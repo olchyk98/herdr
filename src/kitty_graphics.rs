@@ -299,7 +299,6 @@ fn collect_visible_placements(
     surface: crate::ui::TabSurfaceView<'_>,
     cell_size: HostCellSize,
     delivered_images: &HashMap<HostSourceKey, ImageSignature>,
-    upload_pending: bool,
 ) -> Vec<HostPlacement> {
     let Some(target) = surface.target else {
         tracing::debug!("collect_visible_placements: no tab surface target");
@@ -337,7 +336,7 @@ fn collect_visible_placements(
         };
         let mut requested_images = HashSet::new();
         let pane_placements = runtime.kitty_image_placements_with_data_filter(|descriptor| {
-            if upload_pending || descriptor.source_file {
+            if descriptor.source_file {
                 return false;
             }
             terminal_image_needs_data(info.id, descriptor, delivered_images, &mut requested_images)

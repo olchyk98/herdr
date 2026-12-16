@@ -98,8 +98,6 @@ impl Drop for Reservation {
 }
 
 const MAX_EXPORT_BYTES: usize = 16 * 1024 * 1024;
-/// Two decoded 4K RGBA uploads fit the server's 64 MiB pending budget.
-pub const MAX_DECODED_FRAME_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Debug)]
 struct Lease {
@@ -191,19 +189,10 @@ impl FileStore {
     /// Snapshot decoded bytes into a private, uniquely named file. Aggregate
     /// outstanding-export limits are the caller's responsibility.
     pub fn export(&self, data: &[u8]) -> io::Result<OwnedExport> {
-        self.export_bounded(data, MAX_EXPORT_BYTES)
-    }
-
-    /// Server-decoded terminal pixels only. Producer files retain the smaller limit.
-    pub fn export_decoded_frame(&self, data: &[u8]) -> io::Result<OwnedExport> {
-        self.export_bounded(data, MAX_DECODED_FRAME_BYTES)
-    }
-
-    fn export_bounded(&self, data: &[u8], limit: usize) -> io::Result<OwnedExport> {
-        if data.len() > limit {
+        if data.len() > MAX_EXPORT_BYTES {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "decoded export exceeds size limit",
+                "decoded export exceeds 16 MiB",
             ));
         }
         let reservation = self

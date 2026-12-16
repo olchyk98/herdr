@@ -598,7 +598,7 @@ impl HeadlessServer {
                     shell_shows_popup,
                     render_cell_size,
                     &shell_graphics_delivery,
-                    self.native_graphics.is_pending(client_id),
+                    client_id,
                 );
                 crate::render_prof::duration_since(
                     "full_render.render_tab_surface_virtual",

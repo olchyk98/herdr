@@ -327,7 +327,7 @@ pub(super) fn render_pane_surface(
     show_popup: bool,
     cell_size: crate::kitty_graphics::HostCellSize,
     graphics_delivery: &crate::kitty_graphics::surface::DeliveryCache,
-    upload_pending: bool,
+    client_id: u64,
 ) -> Result<RenderedPaneSurface, SurfaceRenderDeferred> {
     let layout = crate::ui::compute_tab_surface_for(
         &app.state,
@@ -484,7 +484,7 @@ pub(super) fn render_pane_surface(
             target,
             cell_size,
             graphics_delivery,
-            upload_pending,
+            client_id,
         );
     if let Some(target) = target {
         for (&pane_id, &(epoch, _)) in &content_revisions_before {

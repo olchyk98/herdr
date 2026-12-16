@@ -93,7 +93,7 @@ impl RenderPipeline {
                 height_px: 1,
             },
             &self.graphics_delivery,
-            false,
+            1,
         )
         .expect("benchmark surface");
         let server_elapsed = started.elapsed();
@@ -495,7 +495,7 @@ fn print_surface_damage_profiles() {
             false,
             HostCellSize::default(),
             &pipeline.graphics_delivery,
-            false,
+            1,
         )
         .expect("benchmark surface");
         let mut surface = PaneSurfaceFrame {
@@ -547,7 +547,7 @@ fn print_surface_reuse_profiles() {
                 false,
                 HostCellSize::default(),
                 &pipeline.graphics_delivery,
-                false,
+                1,
             )
             .expect("benchmark surface");
             let surface = PaneSurfaceFrame {

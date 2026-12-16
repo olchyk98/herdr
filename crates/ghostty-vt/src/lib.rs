@@ -15,7 +15,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::fmt;
-use std::hash::{BuildHasher, Hash, Hasher};
+use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
 use std::mem;
 use std::ops::RangeInclusive;
@@ -2843,9 +2843,7 @@ fn kitty_image_fingerprint(
     image_height: u32,
     format: KittyImageFormat,
 ) -> u64 {
-    // Every new video frame is hashed under the terminal lock. Keep full
-    // pixel coverage and a deterministic cache key without serial SipHash.
-    let mut hasher = foldhash::quality::FixedState::default().build_hasher();
+    let mut hasher = DefaultHasher::new();
     len.hash(&mut hasher);
     image_width.hash(&mut hasher);
     image_height.hash(&mut hasher);
